@@ -36,6 +36,7 @@ from .adapter import Adapter, AdapterError
 
 TESTER_RX = 0x300
 SETUP_ID = 0x200
+USUAL_TX = 0x740  # id VW gateways hand the tester; used to close a stale channel before setup
 # Block size 16, ACK timeout 100 ms, inter-frame gap 5 ms (0x32; PoloCornering needed this
 # value on a module that rejected 1 ms).
 PARAMS = bytes([0xA0, 0x0F, 0x8A, 0xFF, 0x32, 0xFF])
@@ -45,7 +46,7 @@ LISTEN_WINDOW = 0.6    # seconds per send-and-listen
 # Adapter configuration for raw TP 2.0. '?' replies (unsupported on plain ELM) are ignored.
 # User protocol B = raw 11-bit CAN, variable DLC, 500 kbit/s. In ATSP6 (ISO 15765) the R8's
 # gateway never answered channel setup; in protocol B it sends D0 (car test 2026-12-13).
-CONFIG = ("STFAC", "ATPBC001", "ATSPB", "ATH1", "ATS0", "ATCAF0", "ATCFC0", "ATV1", "ATAT0", "ATR1", "ATST32")
+CONFIG = ("STFAC", "ATPBC001", "ATSPB", "ATH1", "ATS0", "ATCAF0", "ATCFC0", "ATV1", "ATAT1", "ATR1", "ATST32")
 # Receive timeout (x4 ms) for channel setup only: with ATST32 the gateway repeats D0 until A0
 # arrives and the channel times out; with ATST05 the setup returns right after the first D0.
 SETUP_ST = "ATST05"
@@ -136,6 +137,13 @@ class Channel:
         if self.batch is None:  # callers that already configured pass batch explicitly
             self.batch = configure(self.a)
         self._sh = None
+        # The gateway allows one channel at a time; one left open by an aborted run makes it
+        # ignore or refuse (D7) new setups. Close it first; no reply is expected.
+        try:
+            self.a.cmd("ATCRA")
+            self._xfer(USUAL_TX, b"\xA8", window=0.2)
+        except AdapterError:
+            pass
         self.a.cmd(f"ATCRA{SETUP_ID + self.dest:03X}")
         req = bytes([self.dest, 0xC0, 0x00, 0x10, TESTER_RX & 0xFF, TESTER_RX >> 8, 0x01])
         reply_id = SETUP_ID + self.dest
@@ -158,8 +166,9 @@ class Channel:
                 break
         if self.tx is None:
             raise TP20Error(f"no reply to channel setup for logical id 0x{self.dest:02X}")
-        # Parameters before narrowing the receive filter (PoloCornering ordering).
-        self.a.cmd("ATCRA")
+        # Narrow the filter to the ECU's id before A0: in protocol B a cleared ATCRA hid the A1
+        # reply on 0x300 (car test 2026-12-13).
+        self.a.cmd(f"ATCRA{self.rx:03X}")
         params = self._xfer(self.tx, PARAMS, done=lambda fs: any(f[:1] == b"\xA1" for _, f in fs))
         if not any(f[:1] == b"\xA1" for _, f in params):
             raise TP20Error("no A1 reply to parameter request")

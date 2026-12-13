@@ -101,6 +101,9 @@ def test_default_config_has_no_stcmm_or_batching():
 
     assert tp20.configure(A()) is False
     assert "STCMM1" not in sent and "STBC1" not in sent
+    # ATAT0 + ATST32 = fixed 200 ms wait per frame: the ECU's ACK timeout (~100 ms) expired,
+    # it repeated 50 89 and closed the channel (car test 2026-12-13). Adaptive timing is needed.
+    assert "ATAT0" not in sent and "ATAT1" in sent
 
 
 def test_setup_uses_short_receive_timeout():
@@ -186,3 +189,25 @@ def test_configure_uses_raw_can_protocol_b():
     assert "ATSP6" not in sent
     assert sent.index("ATPBC001") < sent.index("ATSPB")
     assert "STFAC" in sent and "ATV1" in sent and "ATCAF0" in sent
+
+
+def test_open_first_closes_a_stale_channel():
+    """The gateway allows one channel; a leftover one made setups go unanswered (D7 / NO DATA)
+    until A8 was sent on 0x740 (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    tp20.Channel(car, 0x01).open()
+    first_setup = next(i for i, (cid, d) in enumerate(car.sent) if cid == 0x200)
+    assert (0x740, b"\xA8") in car.sent[:first_setup]
+
+
+def test_params_sent_with_filter_on_ecu_id():
+    """In protocol B a cleared ATCRA left the A1 reply on 0x300 unseen; ATCRA300 before A0 got it
+    (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    log = []
+    orig = car.cmd
+    car.cmd = lambda c, timeout=None: (log.append(c), orig(c, timeout))[1]
+    tp20.Channel(car, 0x01).open()
+    a0 = next(i for i, c in enumerate(log) if c.startswith("A0"))
+    filters = [c for c in log[:a0] if c.startswith("ATCRA")]
+    assert filters[-1] == "ATCRA300"
