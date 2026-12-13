@@ -548,7 +548,9 @@ async function start() {
   const saved = new URLSearchParams(location.search).get("m") || store(SEL_KEY);
   const first = S.modules.find((m) => m.id === saved) || S.modules[0];
   if (first) select(first.id);
-  setInterval(() => poll(), (S.job && S.job.state === "running") ? 1000 : 2000);
+  /* poll faster while an action runs, so its output and progress stay live */
+  const loop = async () => { await poll(); setTimeout(loop, (S.job && S.job.state === "running") ? 1000 : 2000); };
+  setTimeout(loop, 1000);
   setInterval(() => { if (!(S.job && S.job.state === "running")) refreshData(); }, 15000);
 }
 start();

@@ -15,18 +15,18 @@ Frame summary (tester side):
   ack       both        B(seq+1)  (0x9_ = ack, not ready)
   keepalive tx          A3 -> A1 ...      disconnect  A8
 
-Timing (the reason an ELM-style adapter loses TP 2.0 replies, and the fixes):
-  * The adapter answers with its prompt after one frame, and the ECU's multi-frame reply
-    starts a few ms after its ACK. A separate 'listen' command (~15-20 ms serial round trip)
-    misses those frames. Fix: STBC 1 batching, sending '<frame>|STM' as ONE line so the
-    adapter starts monitoring immediately after transmitting.
-  * Silent monitoring does not CAN-acknowledge frames; the module repeats them until
-    CAN ERROR. Fix: STCMM 1 (normal/ACKing monitor mode).
-  * Adaptive timing ends listens too early. Fix: ATAT0 with a fixed ATST.
-  * An A3 keep-alive sent between the ECU's ACK and its answer can make it drop the
-    channel. Fix: send A3 only after an idle gap or while 'response pending' is outstanding.
-Without STBC support (plain ELM327) we fall back to ATR1: every frame we send doubles as
-a short listen window.
+What works on the R8 with an OBDLink EX (car tests 2026-12-13, see docs/learnings/01 and 02):
+  * Raw CAN in user protocol B (STFAC ATPBC001 ATSPB, ATCAF0 ATV1) -- see CONFIG. In
+    protocol 6 no module ever answered the 0x200 setup.
+  * ATST05 only around the setup frame so A0 follows D0 quickly; ATCRA<rx> before A0.
+  * ATAT1 (adaptive timing). ATAT0 with a fixed ATST let the ECU's ACK timeout expire.
+  * Plain ATR1 send-and-listen: every frame we send doubles as a short listen window.
+    STBC batching ('<frame>|STM') and STCMM 1 are opt-in (configure(batch=True)) and unused;
+    the car tests that seemed to show they break TP 2.0 were confounded, so they are unproven.
+  * An A3 keep-alive sent between the ECU's ACK and its answer can make it drop the channel.
+    Send A3 only after an idle gap or while 'response pending' is outstanding.
+  * A reply length word with bit 15 set means another record follows (multi-record
+    identities); see Channel.records.
 """
 from __future__ import annotations
 
@@ -97,6 +97,8 @@ class Channel:
         self.dest = dest
         self.batch = batch
         self.tx: int | None = None
+        self.tx_id: int | None = None  # kept after close, for recording
+        self.records: list[bytes] = []  # every record of the last reply (bit-15 chains)
         self.rx = TESTER_RX
         self.tx_seq = 0
         self.last_io = 0.0
@@ -157,7 +159,7 @@ class Channel:
             for cid, f in frames:
                 if cid == reply_id and len(f) >= 6:
                     if f[1] == 0xD0:
-                        self.tx = (f[4] | (f[5] << 8)) & 0x7FF
+                        self.tx = self.tx_id = (f[4] | (f[5] << 8)) & 0x7FF
                         self.rx = (f[2] | (f[3] << 8)) & 0x7FF or TESTER_RX
                         break
                     if f[1] in (0xD6, 0xD7, 0xD8):
@@ -243,6 +245,9 @@ class Channel:
 
         buf = bytearray()
         need: int | None = None
+        more = False  # bit 15 of the length word: another record follows this one
+        records: list[bytes] = []
+        self.records = records
         pending = False
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -258,16 +263,33 @@ class Channel:
                         if ack_seq is not None:
                             self._xfer(closed_tx, bytes([0xB0 | ((ack_seq + 1) & 0xF)]), window=0.1)
                         if not (len(msg) >= 3 and msg[0] == 0x7F and msg[2] == 0x78):
-                            return msg
+                            records.append(msg)
+                            return records[0]
+                    if records:  # closed after the last full record of a multi-record reply
+                        return records[0]
                     raise TP20Error("ECU closed the channel")
                 if op in (0x0, 0x1, 0x2, 0x3):
                     data = f[1:]
+                    if need is not None and more and len(buf) >= need:
+                        # previous record of a chain is complete; this frame starts the next one
+                        records.append(bytes(buf[:need]))
+                        buf.clear()
+                        need, more = None, False
                     if need is None:
-                        need = int.from_bytes(data[:2], "big")
+                        raw = int.from_bytes(data[:2], "big")
+                        need, more = raw & 0x7FFF, bool(raw & 0x8000)
                         data = data[2:]
                     buf += data
                     if op in (0x0, 0x1):
                         ack_seq = seq
+            if need is not None and len(buf) >= need and more:
+                # One of several records (e.g. sub-component identities); keep listening.
+                records.append(bytes(buf[:need]))
+                buf.clear()
+                need, more = None, False
+                ack = bytes([0xB0 | ((ack_seq + 1) & 0xF)]) if ack_seq is not None else None
+                incoming = self._xfer(self.tx, ack, done=self._needs_attention)
+                continue
             if need is not None and len(buf) >= need:
                 msg = bytes(buf[:need])
                 if ack_seq is not None:  # acknowledge the final frame first
@@ -278,7 +300,8 @@ class Channel:
                     pending = True
                     incoming = []
                 else:
-                    return msg
+                    records.append(msg)
+                    return records[0]
             elif ack_seq is not None:  # block end: ACK and keep listening for the rest
                 incoming = self._xfer(self.tx, bytes([0xB0 | ((ack_seq + 1) & 0xF)]),
                                       done=self._needs_attention)

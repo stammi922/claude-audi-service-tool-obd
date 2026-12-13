@@ -182,31 +182,32 @@ The full map of all 20 modules is in chapter 03.
 
 All other formulas are shown raw. Text groups are decoded by `ui/server.group_text`.
 
-## Known code issues found while writing this handbook
+## Code issues found while writing this handbook
 
-These are real, not yet fixed (except the first), and detailed in chapters 03/04/09.
+All were fixed on 2026-12-13 unless marked open. Chapters 03/04/09 describe the original
+symptoms.
 
-- **Fixed on 2026-12-13:** groups stored one field at a time were not decoded as text, so the
-  tyre view showed "0 of 4 sensors learned".
-- **TP 2.0 length word with bit 15 set** (`0x8030`) is read as a 32 KB message. Modules 20, 21,
-  2A and 5A lose their identity this way. Likely fix: `length & 0x7FFF`, and treat bit 15 as
-  "more records follow".
-- **`kwp.read_group` decodes text groups' ASCII as formulas** (bytes `'6'` and `'A'` read as 0x36
-  and 0x41), so text groups get meaningless `value_num` values.
-- **`ui/server.group_text` starts text at byte 3** instead of byte 2, which clips the first
-  character in some groups.
-- **`discover._sweep` calls `on_ident` after `ch.close()`**, so the transmit id is recorded as
-  None.
-- **`pick_roles` falls back to id 29 for tyre pressure**, which may mislabel a module on another
-  car.
-- **Findings F17, F20, F22 and F23 are marked shareable but contain sensor IDs or workshop-code
-  bytes.** `audi-service db export` would publish them.
-- **The status page's poll interval is fixed at load time.** `status()` still looks for gateway
-  `tp20:1F` instead of the discovered role.
-- **Stale docs:** the `tp20.py` docstring, `docs/tpms-recode-plan.md` (adapter section, test
-  counts) and F8 still describe the older STCMM/batching theory.
-- **Stale finding statuses:** F4 and F9–F12 are confirmed by later findings but still say
-  "hypothesis".
+- **Fixed:** groups stored field by field were not decoded as text (tyre view showed "0 of 4
+  sensors learned").
+- **Fixed:** a TP 2.0 length word with bit 15 set (`0x8030`) means "another record follows".
+  `Channel.request` now reads `length & 0x7FFF`, collects every record in `Channel.records` and
+  returns the first. This should recover the identities of modules 20, 21, 2A and 5A; not yet
+  re-run on the car.
+- **Fixed:** `kwp.read_group` no longer decodes the ASCII of `5F` text groups as formulas
+  (`kwp.decode_group`).
+- **Fixed:** `ui/server.group_text` takes text from byte 2 for exactly the stated length, so the
+  first character is kept and trailing fields (`25 00 AD` shown as `%`) are dropped.
+- **Fixed:** discovery records the transmit id (`Channel.tx_id` survives `close()`).
+- **Fixed:** `pick_roles` falls back to id 29 for tyre pressure only when module 29 gave no name.
+- **Fixed:** `db export` redacts VINs, adapter serials, workshop fields and sensor-ID-shaped text
+  from every exported row, and leaves out raw text-group bytes.
+- **Fixed:** the status page polls faster while a job runs; "gateway seen" uses the discovered
+  gateway role.
+- **Fixed:** the `tp20.py` docstring and `docs/tpms-recode-plan.md` now match what works.
+- **Open (data, not code):** the history DB is insert-only by agreement. So F8 still reads as if
+  `STCMM1`/batching were needed, F4 and F9–F12 still say "hypothesis" although later findings
+  confirm them, and the 7EA module row says "likely transmission". Add superseding findings
+  rather than editing rows.
 
 ## Open questions (details and how to verify: chapter 09)
 

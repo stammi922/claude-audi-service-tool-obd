@@ -1,6 +1,6 @@
 # TPMS warning on the R8 after the winter-wheel swap: findings and plan
 
-Status as of 2026-12-13. Nothing has been written to the car yet.
+Status as of 2026-12-13 (updated after the fix). The recode, the learning drive and the fault-code clear were done on 2026-12-13 and the warning is gone; see `docs/learnings/05-tpms-tyre-pressure.md` for the full record.
 
 ## The car
 
@@ -18,7 +18,7 @@ Status as of 2026-12-13. Nothing has been written to the car yet.
 - OBDLink EX r2.7.1, STN2232 v5.12.4, ELM327 v1.4b, at `/dev/cu.usbserial-000000000000`, 115200 baud
 - Generic OBD-II works: CAN 11/500, engine ECU on 7E0→7E8, a second ECU answers on 7EA.
 - There is no UDS on 0x700–0x7FF (checked with an accept-all filter), and no K-line on the socket.
-- The first TP 2.0 attempts got no reply. The likely cause is that frames were padded to 8 bytes. Fixed in code with `ATV1` and `STCMM 1`, but **not yet tested on the car**.
+- The first TP 2.0 attempts got no reply. The real cause was the adapter mode: TP 2.0 only works in user CAN protocol B (`ATPBC001`, `ATSPB`) with `ATV1`. `STCMM 1` is not needed (see `docs/learnings/01-adapter-obdlink-stn.md`).
 - Only one program may use the port at a time. Another Claude session once held it and broke the replies.
 
 ## What the research says
@@ -58,7 +58,7 @@ Local manuals in `docs/r8-422-manuals/` are scans. The relevant parts are:
 
 STN fixes, **implemented in `tp20.py` on 2026-12-13** and tested against a simulated module in both batched (STN) and plain-ELM fallback modes, but not yet on the car:
 - `STBC 1` with `<frame>|STM` batching, so the first frames of a multi-frame reply aren't lost.
-- `STCMM 1`, so modules behind the gateway get CAN-acknowledged.
+- (Superseded) `STCMM 1` was planned here; the working setup does not use it.
 - `ATAT0` with a fixed `ATST`.
 - `A3` keep-alive only while idle or while a "response pending" reply is outstanding.
 
@@ -100,7 +100,7 @@ Repos, in order of usefulness:
 
 ## Status 2026-12-13 (steps 1 and 2 done, read-only)
 
-TP 2.0 only works with the protocol-B fixes on branch `tp20-protocol-b` (not yet merged into main).
+TP 2.0 only works with the protocol-B setup (merged into main on 2026-12-13).
 
 - **J502 = TP 2.0 logical id 0x29** (tester TX 0x322). Identity: 420910273, SW 0030, "Reifendruck 3 H05".
 - **Coding 0422426**, type 03: 433 MHz, RoW, 2.4 bar front, 2.6 bar rear. This is the backup value for step 4.
@@ -139,7 +139,7 @@ Before starting: engine running or a battery charger connected, ignition on, and
    - The format comes from kw1281test's KWP2000 coding write: `3B 9A | WSC field(6) | SW(4) | 03 | coding(3)`, with every byte taken from the module's own `1A 9B` reply.
    - For J502 it is `3B 9A 00 00 00 00 00 00 30 30 33 30 03 06 72 1A`.
    - Implemented in `audi_service/coding.py`, with multi-frame TP 2.0 sending in `tp20.py`.
-   - Tested against the simulated module, including refusal, a dropped channel, low voltage, a wrong expected coding, and no confirmation. 56 tests pass.
+   - Tested against the simulated module, including refusal, a dropped channel, low voltage, a wrong expected coding, and no confirmation. Tests passed at the time (the suite has grown since).
    - Caveat: the reference code was verified on engine ECUs, not on J502. The module may refuse; if it does, the tool stops and changes nothing.
    - Dry run, which sends nothing:
    ```bash
@@ -178,4 +178,4 @@ plan are in the `finding` table (`audi-service finding list`).
 - `audi_service/tp20.py`: TP 2.0 transport (channel setup, A0/A1 parameters, ACKs, keep-alive, response-pending)
 - `audi_service/kwp.py`: read-only KWP2000 allowlist (`10 89`, `1A 9B`, `18 02 FF 00`, `21 xx`, `3E`). Everything else is refused before reaching the bus.
 - CLI commands: `vag-scan`, `vag-info`, `vag-dtc`, `vag-blocks`
-- Tests: `tests/test_tp20.py` with a simulated TP 2.0 module (28 tests pass in total; TP 2.0 tests run in both batched and plain-ELM modes, plus serial-level tests in `tests/test_monitor.py`)
+- Tests: `tests/test_tp20.py` with a simulated TP 2.0 module (TP 2.0 tests run in both batched and plain-ELM modes, plus serial-level tests in `tests/test_monitor.py`)

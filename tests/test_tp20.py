@@ -14,8 +14,9 @@ class FakeTP20Car(Adapter):
     the first 18.. reply is preceded by 7F 18 78 (response pending)."""
 
     def __init__(self, present=(0x1F,), batch=False, ident=b"4F0907273B  RDK         H05 0010",
-                 write_reply=None, close_after_write=False):
+                 write_reply=None, close_after_write=False, extra_records=()):
         self.present = present
+        self.extra_records = extra_records  # more 1A 9B records, sent after the first with bit 15 set
         self.batch = batch
         self.sh = 0
         self.sent = []
@@ -33,8 +34,8 @@ class FakeTP20Car(Adapter):
     def voltage(self):
         return 13.9
 
-    def _reply(self, payload: bytes) -> list[str]:
-        body = len(payload).to_bytes(2, "big") + payload
+    def _reply(self, payload: bytes, more: bool = False) -> list[str]:
+        body = (len(payload) | (0x8000 if more else 0)).to_bytes(2, "big") + payload
         chunks = [body[i:i + 7] for i in range(0, len(body), 7)]
         out = []
         for i, c in enumerate(chunks):
@@ -90,7 +91,10 @@ class FakeTP20Car(Adapter):
         if req == b"\x10\x89":
             return [ack] + self._reply(b"\x50\x89")
         if req == b"\x1A\x9B":
-            return [ack] + self._reply(b"\x5A\x9B" + self.ident)
+            out = [ack] + self._reply(b"\x5A\x9B" + self.ident, more=bool(self.extra_records))
+            for i, rec in enumerate(self.extra_records):
+                out += self._reply(b"\x5A\x9B" + rec, more=i < len(self.extra_records) - 1)
+            return out
         if req[:2] == b"\x3B\x9A":
             self.writes.append(req)
             if self.write_reply:
@@ -274,3 +278,18 @@ def test_dtcs_fall_back_to_18_00_for_bosch_engine():
 
     dtcs = kwp.read_dtcs(Ch())
     assert [(d.code, d.status) for d in dtcs] == [(0x469E, 0x23)]
+
+
+def test_length_bit15_means_another_record_follows():
+    car = FakeTP20Car(extra_records=(b"LIN BACKUP HORN", b"DWA-Sensor"))
+    with tp20.Channel(car, 0x1F, batch=False) as ch:
+        kwp.start_session(ch)
+        ident = kwp.read_ident(ch)
+        assert [r[2:] for r in ch.records] == [car.ident, b"LIN BACKUP HORN", b"DWA-Sensor"]
+    assert "4F0907273B" in ident["text"]
+
+
+def test_text_group_bytes_are_not_decoded_as_formulas():
+    body = bytes([0x5F, 0x06]) + b"6A.0 S" + bytes([0x25, 0x00, 0xAD])
+    vals = kwp.decode_group(body)
+    assert all(v.startswith("raw") for v in vals[:3])  # '6' 'A' would be 0x36 / 0x41

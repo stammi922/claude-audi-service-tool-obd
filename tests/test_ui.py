@@ -171,3 +171,8 @@ def test_field_only_text_group_is_decoded(tmp_path):
     st.close()
     g = [x for x in server.module_detail(db, "29", roles=R8)["groups"] if x["group"] == 3][0]
     assert g["text"] == "1.000.000.004 Status 00h"
+
+
+def test_group_text_keeps_first_char_and_drops_trailing_fields():
+    v = "raw 5F 0D 30 | raw 2E 30 30 | raw 30 2E 30 | raw 30 30 2E | raw 30 30 31 | raw 25 00 AD"
+    assert server.group_text(v) == "0.000.000.001"

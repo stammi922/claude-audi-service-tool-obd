@@ -101,3 +101,17 @@ def test_two_writers_share_one_file(tmp_path):
     assert a.q("SELECT count(*) FROM io_log")[0][0] == 40
     assert b.q("SELECT count(*) FROM reading")[0][0] == 40
     a.close(); b.close()
+
+
+def test_export_redacts_identifiers_inside_shareable_text():
+    s = store.Store(":memory:")
+    backfill(s)
+    rec = store.Recorder(s)
+    mid = rec.module("tp20:29", protocol="tp20-kwp")
+    rec.ident(mid, raw="AA", part_number="420910273", coding=422426, wsc_field="000102030405")
+    s.finding("leaky", body=f"sent 3B 9A 00 01 02 03 04 05 ...; sensor 1.234.567.890; VIN {VIN}; adapter {SERIAL}",
+              status="confirmed", shareable=True)
+    data = json.dumps(s.export_shareable(include_readings=True))
+    for secret in ("00 01 02 03 04 05", "1.234.567.890", VIN, SERIAL):
+        assert secret not in data
+    assert "[redacted]" in data

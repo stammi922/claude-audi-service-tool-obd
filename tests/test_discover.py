@@ -50,3 +50,17 @@ def test_run_vin_nodata_warns(monkeypatch):
     states = {e["step"]: e["state"] for e in events if e["state"] != "run"}
     assert states["vin"] == "warn" and states["modules"] == "warn"
     assert "AUDI_SERVICE_VIN" not in env
+
+
+def test_pick_roles_does_not_guess_tpms_when_29_names_itself():
+    assert discover.pick_roles(mods(("29", "X", "Airbag VW8"))) ["tpms"] is None
+    assert discover.pick_roles(mods(("29", None, None)))["tpms"] == "29"
+
+
+def test_sweep_records_tx_id_after_close(monkeypatch):
+    from tests.test_tp20 import FakeTP20Car
+    car = FakeTP20Car(present=(0x29,))
+    seen = []
+    monkeypatch.setattr(discover.tp20, "configure", lambda a, batch=False: False)
+    discover._sweep(car, lambda e: None, 0x28, 0x29, lambda dest, tx, ident: seen.append((dest, tx)))
+    assert seen == [(0x29, 0x740)]

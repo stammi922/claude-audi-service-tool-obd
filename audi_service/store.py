@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -257,6 +258,25 @@ class Store:
                          created_at=t, updated_at=t)
 
     # -- sharing ----------------------------------------------------------
+    def _redactor(self):
+        """Function that blanks identifiers in free text: VINs, adapter serials, workshop
+        fields (plain or spaced hex) and anything shaped like a TPMS sensor ID."""
+        secrets = [r["vin"] for r in self.q("SELECT vin FROM vehicle") if r["vin"]]
+        secrets += [r["serial"] for r in self.q("SELECT serial FROM adapter") if r["serial"] not in (None, "", "unknown")]
+        for r in self.q("SELECT DISTINCT wsc_field FROM module_ident WHERE wsc_field IS NOT NULL AND wsc_field != ''"):
+            h = r["wsc_field"].replace(" ", "").upper()
+            if len(h) == 12 and h.strip("0"):
+                secrets += [h, " ".join(h[i:i + 2] for i in range(0, 12, 2))]
+            elif r["wsc_field"].strip():
+                secrets.append(r["wsc_field"])
+        pats = [re.escape(x) for x in sorted(set(secrets), key=len, reverse=True)]
+        pats.append(r"\b\d\.\d{3}\.\d{3}\.\d{3}\b")  # TPMS sensor ID
+        rx = re.compile("|".join(pats), re.I)
+
+        def red(v):
+            return rx.sub("[redacted]", v) if isinstance(v, str) else v
+        return red
+
     def export_shareable(self, include_readings: bool = False) -> dict:
         """Anonymised extract: no full VIN, adapter serial, workshop codes, raw traffic or
         private notes. Only notes/findings flagged shareable."""
@@ -299,6 +319,18 @@ class Store:
                     " LEFT JOIN module m ON m.id = r.module_id"
                     " WHERE s.vehicle_id = ? AND r.key NOT LIKE 'obd:09.02%' ORDER BY r.ts", v["id"])]
             out["vehicles"].append(veh)
+        red = self._redactor()
+        for veh in out["vehicles"]:
+            for k in ("actions", "notes", "findings", "readings", "fault_code_history"):
+                if k not in veh:
+                    continue
+                rows = veh[k]
+                if k == "readings":  # raw text-group bytes spell sensor IDs in hex
+                    rows = [r for r in rows if not str(r.get("value_text") or "").startswith("raw 5F")]
+                    veh[k] = rows
+                for row in rows:
+                    for col, v in row.items():
+                        row[col] = red(v)
         return out
 
 

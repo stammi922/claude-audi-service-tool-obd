@@ -203,8 +203,9 @@ def status(db: str, jobs: Jobs) -> dict:
         if volts:
             out["battery"] = {"volts": volts["value_num"], "ts": volts["ts"],
                               "history": [[r["ts"], r["value_num"]] for r in hist][-60:]}
+        gw_id = out["roles"]["gateway"]
         gw = c.execute("SELECT i.ts FROM module_ident i JOIN module m ON m.id = i.module_id "
-                       "WHERE m.locator = 'tp20:1F' ORDER BY i.ts DESC LIMIT 1").fetchone()
+                       "WHERE m.locator = ? ORDER BY i.ts DESC LIMIT 1", (f"tp20:{gw_id}",)).fetchone() if gw_id else None
         last_ok = c.execute("SELECT max(ts) AS ts FROM ("
                             "SELECT i.ts FROM module_ident i UNION ALL SELECT ts FROM dtc_read "
                             "UNION ALL SELECT r.ts FROM reading r WHERE r.source = 'kwp-block')").fetchone()
@@ -270,7 +271,8 @@ def group_text(value: str | None) -> str | None:
     if not value or not value.startswith("raw 5F"):
         return re.split(r"[^\x20-\x7e]", value)[0].strip() if value else value
     data = bytes.fromhex("".join(TRIPLET.findall(value)).replace(" ", ""))
-    return " ".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[3:]).split()) or value
+    text = data[2:2 + data[1]]  # 5F <length> <ASCII>; fields after the text are not text
+    return " ".join("".join(chr(b) if 32 <= b < 127 else " " for b in text).split()) or value
 
 
 

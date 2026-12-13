@@ -8,7 +8,8 @@ What it relies on (learned on a 2008 R8 with an OBDLink EX, see findings in the 
   a sweep of logical ids 00-EF finds them; 1F is the gateway, 07 the instrument cluster;
 - the tyre pressure module calls itself 'Reifendruck' / 'RDK' (J502, usually logical id 29);
 - twin-engine cars (R8 V8/V10) answer on 01 and a second id with the same part number;
-- the 4.2 V8 engine reports oil level in mm in measuring group 009 field 1.
+- the 4.2 V8 engine probably reports oil level in mm in measuring group 009 field 1 (hypothesis,
+  not yet checked against the dipstick).
 """
 from __future__ import annotations
 
@@ -35,8 +36,8 @@ def pick_roles(mods: list[dict]) -> dict:
     """mods: [{'id': '01', 'part_number': ..., 'component': ...}] from the TP 2.0 sweep."""
     ids = {m["id"]: m for m in mods}
     tpms = next((m["id"] for m in mods if TPMS_NAME.search(m.get("component") or "")), None)
-    if tpms is None and "29" in ids:
-        tpms = "29"
+    if tpms is None and "29" in ids and not (ids["29"].get("component") or "").strip():
+        tpms = "29"  # usual J502 id; only when 29 did not name itself as something else
     engines = []
     if "01" in ids:
         engines = ["01"]
@@ -74,7 +75,7 @@ def _sweep(a: Adapter, emit: Emit, lo: int, hi: int, on_ident) -> list[dict]:
             part, _, comp = kwp.ident_fallback(ident["raw"])
         mid = f"{dest:02X}"
         if on_ident:
-            on_ident(dest, ch.tx, ident)
+            on_ident(dest, ch.tx_id, ident)  # ch.tx is cleared on close
         found.append({"id": mid, "part_number": part, "component": comp})
         _ev(emit, "modules", "run", f"Found {mid}: {comp or part or 'module'}",
             {"at": dest, "lo": lo, "hi": hi, "found": len(found), "module": found[-1]})

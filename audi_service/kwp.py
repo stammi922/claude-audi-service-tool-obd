@@ -120,10 +120,17 @@ FORMULAS = {
 
 def read_group(ch: Channel, group: int) -> list[str]:
     r = call(ch, bytes([0x21, group]))[2:]
+    return decode_group(r)
+
+
+def decode_group(r: bytes) -> list[str]:
+    """Fields of a 61 xx reply body. A text group starts 5F <length> <ASCII...>; its bytes are
+    kept raw (an ASCII '6' or 'A' is not formula 0x36 / 0x41)."""
+    text_end = 2 + r[1] if len(r) > 1 and r[0] == 0x5F else 0
     vals = []
     for i in range(0, len(r) - 2, 3):
         f, a, b = r[i], r[i + 1], r[i + 2]
-        if f in FORMULAS:
+        if f in FORMULAS and i >= text_end:
             unit, fn = FORMULAS[f]
             vals.append(f"{fn(a, b):.1f} {unit}  (raw {f:02X} {a:02X} {b:02X})")
         else:
