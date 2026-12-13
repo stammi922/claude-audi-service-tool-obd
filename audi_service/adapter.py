@@ -89,6 +89,7 @@ class Adapter:
     def cmd(self, command: str, timeout: float | None = None) -> list[str]:
         """Send a command, return response lines (echo/prompt stripped)."""
         assert self.ser
+        self._io("tx", command)
         self.ser.reset_input_buffer()
         self.ser.write((command + "\r").encode())
         buf = b""
@@ -100,12 +101,57 @@ class Adapter:
                 if buf.rstrip().endswith(b">"):
                     break
         else:
+            self._io("rx", "<timeout>")
             raise AdapterError(f"Timeout waiting for reply to {command!r}")
         text = buf.decode("ascii", "ignore").replace(">", "")
         lines = [l.strip() for l in text.replace("\n", "\r").split("\r") if l.strip()]
         if lines and lines[0].upper() == command.upper():
             lines = lines[1:]
+        self._io("rx", " | ".join(lines))
         return lines
+
+    def _io(self, direction: str, text: str) -> None:
+        """Optional traffic hook (set by the recorder); never lets logging break I/O."""
+        hook = getattr(self, "on_io", None)
+        if hook:
+            try:
+                hook(direction, text)
+            except Exception:
+                pass
+
+    def monitor(self, command: str, stop=None, timeout: float = 1.0) -> list[str]:
+        """Run a command that keeps streaming (e.g. STN 'STM', or a batched '<frame>|STM')
+        and collect complete lines until stop(lines) is true or the timeout ends.
+        Any character stops STN monitoring; we then wait for the '>' prompt."""
+        assert self.ser
+        self._io("tx", command)
+        self.ser.reset_input_buffer()
+        self.ser.write((command + "\r").encode())
+        buf = b""
+        end = time.time() + timeout
+        ended_by_adapter = False
+        while time.time() < end:
+            chunk = self.ser.read(256)
+            if not chunk:
+                continue
+            buf += chunk
+            if b">" in chunk:
+                ended_by_adapter = True
+                break
+            if stop and stop(_complete_lines(buf, command)):
+                break
+        if not ended_by_adapter:
+            self.ser.write(b"X")
+            end = time.time() + 1.0
+            while time.time() < end:
+                buf += self.ser.read(256)
+                if buf.rstrip().endswith(b">"):
+                    break
+        text = buf.decode("ascii", "ignore").replace(">", "") + "\r"
+        lines = [l for l in _complete_lines(text.encode(), command) if l.upper() != "STOPPED"]
+        self._io("rx", " | ".join(lines))
+        return lines
+
 
     def voltage(self) -> float | None:
         try:
@@ -146,3 +192,13 @@ def _is_hex(lines: list[str]) -> bool:
         return bool(lines)
     except ValueError:
         return False
+
+
+def _complete_lines(buf: bytes, command: str = "") -> list[str]:
+    """Lines terminated by CR/LF; a trailing partial line is left out."""
+    text = buf.decode("ascii", "ignore").replace(">", "").replace("\n", "\r")
+    parts = text.split("\r")[:-1]
+    lines = [l.strip() for l in parts if l.strip()]
+    if lines and lines[0].upper() == command.upper():
+        lines = lines[1:]
+    return lines

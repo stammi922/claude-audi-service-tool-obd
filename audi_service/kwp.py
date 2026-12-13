@@ -44,11 +44,25 @@ def start_session(ch: Channel) -> None:
     call(ch, bytes([0x10, 0x89]))
 
 
-def read_ident(ch: Channel) -> dict[str, str]:
-    r = call(ch, bytes([0x1A, 0x9B]))[2:]
-    txt = r.decode("ascii", "replace")
-    printable = "".join(c if c.isprintable() else " " for c in txt)
-    return {"raw": r.hex().upper(), "text": " ".join(printable.split())}
+def _ascii(b: bytes) -> str:
+    return " ".join("".join(chr(c) if 32 <= c < 127 else " " for c in b).split())
+
+
+def parse_ident(r: bytes) -> dict:
+    """Parse a 1A 9B reply body (after '5A 9B'). Layout per kw1281test/ovtsuite:
+    [0:12] part number, [12:16] SW version, [16] coding type (03 = short coding),
+    [17:20] coding (24-bit big-endian), [20:26] workshop-code field, [26:] component text.
+    Fields are only filled when the coding-type byte matches that layout."""
+    out = {"raw": r.hex().upper(), "text": _ascii(r)}
+    if len(r) >= 26 and r[16] == 0x03:
+        out.update(part_number=_ascii(r[0:12]), sw_version=_ascii(r[12:16]), coding_type=r[16],
+                   coding=int.from_bytes(r[17:20], "big"), wsc_field=r[20:26].hex().upper(),
+                   component=_ascii(r[26:]))
+    return out
+
+
+def read_ident(ch: Channel) -> dict:
+    return parse_ident(call(ch, bytes([0x1A, 0x9B]))[2:])
 
 
 @dataclass

@@ -13,8 +13,9 @@ class FakeTP20Car(Adapter):
     Answers 10 89, 1A 9B (multi-frame), 18 02 FF 00 (two DTCs), 21 01 (one block);
     the first 18.. reply is preceded by 7F 18 78 (response pending)."""
 
-    def __init__(self, present=(0x1F,)):
+    def __init__(self, present=(0x1F,), batch=False):
         self.present = present
+        self.batch = batch
         self.sh = 0
         self.sent = []
         self.ecu_seq = 0
@@ -31,7 +32,17 @@ class FakeTP20Car(Adapter):
             self.ecu_seq = (self.ecu_seq + 1) & 0xF
         return out
 
+    def monitor(self, command, stop=None, timeout=1.0):
+        """STN batched '<frame>|STM' or plain 'STM' listen."""
+        if command == "STM":
+            q, self.queue = self.queue, []
+            return q
+        assert command.endswith("|STM")
+        return [l for l in self.cmd(command[:-4]) if l != "NO DATA"]
+
     def cmd(self, c, timeout=None):
+        if c == "STBC1":
+            return ["OK"] if self.batch else ["?"]
         if c.startswith("ATSH"):
             self.sh = int(c[4:], 16)
             return ["OK"]
@@ -46,6 +57,7 @@ class FakeTP20Car(Adapter):
         if self.sh != 0x740:
             return ["NO DATA"]
         if data[0] == 0xA0:
+            assert data == bytes([0xA0, 0x0F, 0x8A, 0xFF, 0x32, 0xFF])
             return [h(0x300, bytes([0xA1, 0x0F, 0x8A, 0xFF, 0x4A, 0xFF]))]
         if data[0] == 0xA3:
             q, self.queue = self.queue, []
@@ -69,8 +81,16 @@ class FakeTP20Car(Adapter):
         return [ack] + self._reply(b"\x7F" + req[:1] + b"\x11")
 
 
-def test_channel_setup_is_dlc7_and_finds_tx_id():
-    car = FakeTP20Car()
+@pytest.fixture(params=[False, True], ids=["plain-elm", "stn-batched"])
+def car(request):
+    return FakeTP20Car(batch=request.param)
+
+
+def test_batching_detected(car):
+    assert tp20.configure(car) is car.batch
+
+
+def test_channel_setup_is_dlc7_and_finds_tx_id(car):
     with tp20.Channel(car, 0x1F) as ch:
         assert ch.tx == 0x740 and ch.rx == 0x300
     setup = [d for sh, d in car.sent if sh == 0x200][0]
@@ -78,13 +98,23 @@ def test_channel_setup_is_dlc7_and_finds_tx_id():
     assert car.sent[-1] == (0x740, b"\xA8")  # channel closed
 
 
-def test_absent_module_raises():
+def test_absent_module_raises(car):
     with pytest.raises(tp20.TP20Error):
-        tp20.Channel(FakeTP20Car(), 0x65).open(retries=0)
+        tp20.Channel(car, 0x65).open(retries=0)
 
 
-def test_ident_multiframe_and_ack():
-    car = FakeTP20Car()
+def test_keepalive_only_when_idle(car):
+    with tp20.Channel(car, 0x1F) as ch:
+        kwp.start_session(ch)
+        kwp.read_ident(ch)
+        sent_a3 = [d for sh, d in car.sent if d == b"\xA3"]
+        assert not sent_a3, "no A3 while traffic is flowing"
+        ch.last_io -= 5  # simulate an idle gap
+        kwp.read_ident(ch)
+        assert any(d == b"\xA3" for sh, d in car.sent)
+
+
+def test_ident_multiframe_and_ack(car):
     with tp20.Channel(car, 0x1F) as ch:
         kwp.start_session(ch)
         ident = kwp.read_ident(ch)
@@ -93,24 +123,21 @@ def test_ident_multiframe_and_ack():
     assert acks, "tester must ACK frames that request it"
 
 
-def test_dtcs_after_response_pending():
-    car = FakeTP20Car()
+def test_dtcs_after_response_pending(car):
     with tp20.Channel(car, 0x1F) as ch:
         dtcs = kwp.read_dtcs(ch)
     assert [d.code for d in dtcs] == [0x0533, 0x0534]
     assert str(dtcs[0]) == "01331  status 0x23"
 
 
-def test_measuring_block_decodes_known_formulas():
-    car = FakeTP20Car()
+def test_measuring_block_decodes_known_formulas(car):
     with tp20.Channel(car, 0x1F) as ch:
         vals = kwp.read_group(ch, 1)
     assert vals[0].startswith("10.0 km/h")
     assert vals[1].startswith("25.0 °C")  # 10 * (125 - 100) * 0.1
 
 
-def test_write_services_refused_before_bus():
-    car = FakeTP20Car()
+def test_write_services_refused_before_bus(car):
     with tp20.Channel(car, 0x1F) as ch:
         n = len(car.sent)
         for req in (b"\x2E\x01\x02", b"\x3B\x01\x00", b"\x14\xFF\x00", b"\x10\x85", b"\x31\x01"):

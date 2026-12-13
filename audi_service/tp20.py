@@ -3,20 +3,30 @@
 References (behaviour cross-checked against open implementations):
   * channel setup / params / framing: ecu_diagnostics vwtp.rs, I-CAN-hack/pq-flasher tp20.py,
     MartijnD92/PyVCDS vwtp.py
-  * STN switches for raw TP 2.0: DaSonOfPoseidon/OBDCracker docs/elm327.md (same OBDLink EX fw)
+  * STN timing on the same OBDLink EX fw 5.12.4: DaSonOfPoseidon/OBDCracker
+    docs/elm327.md and docs/design/tp20-stn-listen.md
 
 Frame summary (tester side):
   setup     0x200       [dest, C0, 00, 10, rxLo, rxHi, 01]       DLC 7 (needs ATV1, else padded to 8)
   reply     0x200+dest  [xx, D0, 00, 03, txLo, txHi, 01]       -> tester sends on tx, listens on rx
-  params    tx          A0 0F 8A FF 0A FF                       -> ECU answers A1 ...
+  params    tx          A0 0F 8A FF 32 FF                       -> ECU answers A1 ...
   data      tx          op|seq + payload; op 0x1 last+ack wanted, 0x2 more/no ack,
                         0x0 block end+ack wanted, 0x3 last/no ack
   ack       both        B(seq+1)  (0x9_ = ack, not ready)
   keepalive tx          A3 -> A1 ...      disconnect  A8
 
-The ELM is command/response only, so every frame we send doubles as a short listen
-window (ATR1 + ATST). Frames the ECU sends inside that window are processed; replies to
-'response pending' are collected by sending keep-alives.
+Timing (the reason an ELM-style adapter loses TP 2.0 replies, and the fixes):
+  * The adapter answers with its prompt after one frame, and the ECU's multi-frame reply
+    starts a few ms after its ACK. A separate 'listen' command (~15-20 ms serial round trip)
+    misses those frames. Fix: STBC 1 batching, sending '<frame>|STM' as ONE line so the
+    adapter starts monitoring immediately after transmitting.
+  * Silent monitoring does not CAN-acknowledge frames; the module repeats them until
+    CAN ERROR. Fix: STCMM 1 (normal/ACKing monitor mode).
+  * Adaptive timing ends listens too early. Fix: ATAT0 with a fixed ATST.
+  * An A3 keep-alive sent between the ECU's ACK and its answer can make it drop the
+    channel. Fix: send A3 only after an idle gap or while 'response pending' is outstanding.
+Without STBC support (plain ELM327) we fall back to ATR1: every frame we send doubles as
+a short listen window.
 """
 from __future__ import annotations
 
@@ -26,7 +36,11 @@ from .adapter import Adapter, AdapterError
 
 TESTER_RX = 0x300
 SETUP_ID = 0x200
-PARAMS = bytes([0xA0, 0x0F, 0x8A, 0xFF, 0x0A, 0xFF])
+# Block size 16, ACK timeout 100 ms, inter-frame gap 5 ms (0x32; PoloCornering needed this
+# value on a module that rejected 1 ms).
+PARAMS = bytes([0xA0, 0x0F, 0x8A, 0xFF, 0x32, 0xFF])
+KEEPALIVE_IDLE = 0.8   # seconds without traffic before an A3 is allowed
+LISTEN_WINDOW = 0.6    # seconds per send-and-listen
 
 # Adapter configuration for raw TP 2.0. '?' replies (unsupported on plain ELM) are ignored.
 CONFIG = ("ATSP6", "ATH1", "ATS0", "ATCAF0", "ATCFC0", "ATV1", "ATAT0", "ATR1", "ATST32", "STCMM1")
@@ -36,12 +50,17 @@ class TP20Error(AdapterError):
     pass
 
 
-def configure(a: Adapter) -> None:
+def configure(a: Adapter) -> bool:
+    """Set the adapter up for raw TP 2.0. Returns True if STN command batching is available."""
     for c in CONFIG:
         try:
             a.cmd(c)
         except AdapterError:
             pass
+    try:
+        return a.cmd("STBC1")[:1] == ["OK"]
+    except AdapterError:
+        return False
 
 
 def parse_frames(lines: list[str]) -> list[tuple[int, bytes]]:
@@ -61,30 +80,59 @@ def parse_frames(lines: list[str]) -> list[tuple[int, bytes]]:
 class Channel:
     """One open TP 2.0 channel to a module identified by its TP 2.0 logical id."""
 
-    def __init__(self, a: Adapter, dest: int):
+    def __init__(self, a: Adapter, dest: int, batch: bool | None = None):
         self.a = a
         self.dest = dest
+        self.batch = batch
         self.tx: int | None = None
         self.rx = TESTER_RX
         self.tx_seq = 0
         self.last_io = 0.0
+        self._sh: int | None = None
 
     # -- low level ------------------------------------------------------
-    def _send(self, can_id: int, data: bytes, timeout: float = 1.5) -> list[tuple[int, bytes]]:
-        self.a.cmd(f"ATSH{can_id:03X}")
-        lines = self.a.cmd(data.hex().upper(), timeout=timeout)
+    def _header(self, can_id: int) -> None:
+        if self._sh != can_id:  # avoid a serial round trip when the header is unchanged
+            self.a.cmd(f"ATSH{can_id:03X}")
+            self._sh = can_id
+
+    def _xfer(self, can_id: int, data: bytes | None, done=None,
+              window: float = LISTEN_WINDOW) -> list[tuple[int, bytes]]:
+        """Send one frame (or nothing, to just listen) and return frames received.
+        done(frames) -> True ends the listen early (batched mode)."""
+        if self.batch:
+            if data is not None:
+                self._header(can_id)
+                cmd = f"{data.hex().upper()}|STM"
+            else:
+                cmd = "STM"
+            stop = (lambda lines: done(parse_frames(lines))) if done else None
+            lines = self.a.monitor(cmd, stop=stop, timeout=window)
+        else:
+            if data is None:
+                return []  # plain ELM cannot listen without sending
+            self._header(can_id)
+            lines = self.a.cmd(data.hex().upper(), timeout=max(window, 1.5))
         self.last_io = time.time()
         if any("CAN ERROR" in l or "BUS ERROR" in l for l in lines):
             raise TP20Error(" ".join(lines))
         return parse_frames(lines)
 
+    def _from_ecu(self, frames):
+        return [f for cid, f in frames if cid == self.rx and f]
+
     def open(self, retries: int = 2) -> "Channel":
-        configure(self.a)
+        if self.batch is None:  # callers that already configured pass batch explicitly
+            self.batch = configure(self.a)
+        self._sh = None
         self.a.cmd(f"ATCRA{SETUP_ID + self.dest:03X}")
         req = bytes([self.dest, 0xC0, 0x00, 0x10, TESTER_RX & 0xFF, TESTER_RX >> 8, 0x01])
+        reply_id = SETUP_ID + self.dest
         for _ in range(retries + 1):
-            for cid, f in self._send(SETUP_ID, req):
-                if cid == SETUP_ID + self.dest and len(f) >= 6:
+            frames = self._xfer(SETUP_ID, req, done=lambda fs: any(c == reply_id for c, _ in fs),
+                                window=0.3)
+            for cid, f in frames:
+                if cid == reply_id and len(f) >= 6:
                     if f[1] == 0xD0:
                         self.tx = (f[4] | (f[5] << 8)) & 0x7FF
                         self.rx = (f[2] | (f[3] << 8)) & 0x7FF or TESTER_RX
@@ -95,15 +143,18 @@ class Channel:
                 break
         if self.tx is None:
             raise TP20Error(f"no reply to channel setup for logical id 0x{self.dest:02X}")
-        self.a.cmd(f"ATCRA{self.rx:03X}")
-        if not any(f[:1] == b"\xA1" for _, f in self._send(self.tx, PARAMS)):
+        # Parameters before narrowing the receive filter (PoloCornering ordering).
+        self.a.cmd("ATCRA")
+        params = self._xfer(self.tx, PARAMS, done=lambda fs: any(f[:1] == b"\xA1" for _, f in fs))
+        if not any(f[:1] == b"\xA1" for _, f in params):
             raise TP20Error("no A1 reply to parameter request")
+        self.a.cmd(f"ATCRA{self.rx:03X}")
         return self
 
     def close(self) -> None:
         if self.tx is not None:
             try:
-                self._send(self.tx, b"\xA8", timeout=0.5)
+                self._xfer(self.tx, b"\xA8", window=0.2)
             except AdapterError:
                 pass
             self.tx = None
@@ -115,9 +166,18 @@ class Channel:
         self.close()
 
     def keepalive(self) -> list[tuple[int, bytes]]:
-        return self._send(self.tx, b"\xA3")
+        return self._xfer(self.tx, b"\xA3", done=lambda fs: any(f[:1] == b"\xA1" for _, f in fs))
+
+    def keepalive_if_idle(self) -> None:
+        if self.tx is not None and time.time() - self.last_io > KEEPALIVE_IDLE:
+            self.keepalive()
 
     # -- message level --------------------------------------------------
+    @staticmethod
+    def _needs_attention(frames) -> bool:
+        """Stop listening once the ECU sends a frame that ends a block or the message."""
+        return any(f and (f[0] >> 4) in (0x0, 0x1, 0x3) for _, f in frames)
+
     def request(self, payload: bytes, timeout: float = 5.0) -> bytes:
         """Send one KWP2000 message (single frame) and return the ECU's reply payload.
         Handles ACKs, multi-frame replies and 0x7F .. 0x78 (response pending)."""
@@ -125,18 +185,19 @@ class Channel:
             raise TP20Error("channel not open")
         body = len(payload).to_bytes(2, "big") + payload
         if len(body) > 7:
-            raise TP20Error("multi-frame requests are not needed for read-only services")
+            raise TP20Error("multi-frame requests are not supported yet")
+        self.keepalive_if_idle()
         frame = bytes([0x10 | self.tx_seq]) + body
         self.tx_seq = (self.tx_seq + 1) & 0xF
-        incoming = self._send(self.tx, frame)
+        incoming = self._xfer(self.tx, frame, done=self._needs_attention)
 
         buf = bytearray()
         need: int | None = None
+        pending = False
         deadline = time.time() + timeout
         while time.time() < deadline:
-            for cid, f in incoming:
-                if cid != self.rx or not f:
-                    continue
+            ack_seq = None
+            for f in self._from_ecu(incoming):
                 op, seq = f[0] >> 4, f[0] & 0xF
                 if op in (0xB, 0x9) or f[0] in (0xA1, 0xA3):
                     continue  # ack / not-ready / param or keepalive answer
@@ -149,20 +210,30 @@ class Channel:
                         need = int.from_bytes(data[:2], "big")
                         data = data[2:]
                     buf += data
-                    if op in (0x0, 0x1):  # ACK requested
-                        incoming = self._send(self.tx, bytes([0xB0 | ((seq + 1) & 0xF)]))
-                        break
-                    if need is not None and len(buf) >= need:
-                        break
-            else:
-                incoming = []
+                    if op in (0x0, 0x1):
+                        ack_seq = seq
             if need is not None and len(buf) >= need:
                 msg = bytes(buf[:need])
+                if ack_seq is not None:  # acknowledge the final frame first
+                    self._xfer(self.tx, bytes([0xB0 | ((ack_seq + 1) & 0xF)]), window=0.1)
                 if len(msg) >= 3 and msg[0] == 0x7F and msg[2] == 0x78:
                     buf.clear()
-                    need = None  # response pending: keep listening
+                    need = None
+                    pending = True
+                    incoming = []
                 else:
                     return msg
-            if not incoming:
-                incoming = self.keepalive()  # also serves as a listen window
+            elif ack_seq is not None:  # block end: ACK and keep listening for the rest
+                incoming = self._xfer(self.tx, bytes([0xB0 | ((ack_seq + 1) & 0xF)]),
+                                      done=self._needs_attention)
+                continue
+            if incoming and need is not None:
+                incoming = self._xfer(self.tx, None, done=self._needs_attention)
+                continue
+            # Nothing useful arrived. Listen again; send A3 only when idle or while a
+            # 'response pending' is outstanding (an A3 mid-answer can drop the channel).
+            if self.batch and not (pending and time.time() - self.last_io > KEEPALIVE_IDLE):
+                incoming = self._xfer(self.tx, None, done=self._needs_attention)
+            else:
+                incoming = self.keepalive()
         raise TP20Error("timeout waiting for ECU reply")
