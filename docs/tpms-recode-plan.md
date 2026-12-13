@@ -50,6 +50,47 @@ Local manuals in `docs/r8-422-manuals/` are scans. The relevant parts are:
   1. The TP 2.0 connection to the gateway or J502 has not yet worked on the car.
   2. The exact coding-write format, and whether J502 needs a login. One owner reported it password-locked.
 
+## How VCDS/ODIS write coding (research 2026-12-13)
+
+**This is not a hardware limitation.** VCDS and ODIS use interfaces that run TP 2.0 in their own firmware (HEX-V2, or VAS 5054/6154 via D-PDU/J2534). Ross-Tech locking out ELM adapters is a business decision, not a physical limit. The OBDLink EX can carry a short coding write, provided the host timing is right:
+- **OBDCracker** opened TP 2.0 sessions on the *same* OBDLink EX firmware (5.12.4) and read module IDs on an Audi A7.
+- **PoloCornering** did verified multi-frame coding writes over TP 2.0 with a cheap ELM327 clone. That was UDS over TP 2.0, but the transport is the same.
+
+STN fixes, **implemented in `tp20.py` on 2026-12-13** and tested against a simulated module in both batched (STN) and plain-ELM fallback modes, but not yet on the car:
+- `STBC 1` with `<frame>|STM` batching, so the first frames of a multi-frame reply aren't lost.
+- `STCMM 1`, so modules behind the gateway get CAN-acknowledged.
+- `ATAT0` with a fixed `ATST`.
+- `A3` keep-alive only while idle or while a "response pending" reply is outstanding.
+
+**Coding write, KWP2000 service 0x3B, local id 0x9A.** Confirmed in code in kw1281test (`Tester.Kwp2000Diag.cs:454-506`, `:1152-1210`) and ovtsuite (`diag/kwp2000.py:96-111`, `:239-262`). Both were derived from K-line captures; the application layer is the same over TP 2.0.
+
+```
+3B 9A <WSC field: 6 bytes> <SW version: 4 ASCII, copied from 1A 9B> 03 <coding: 3 bytes big-endian>
+coding 0462426 = 0x070E5A  ->  ... 03 07 0E 5A        positive reply expected: 7B 9A
+```
+- **WSC field:** 48-bit big-endian. Bits 0-16 are the workshop code, 17-26 the importer, 27-46 the equipment number. Re-send the WSC field read from the module.
+- **Session:** `10 89`. kw1281test writes coding in that session without security access, then waits about 3 s while the module re-initialises.
+- **Where the current coding sits in the 1A 9B reply**, counting from the `9B` byte:
+  - [1..12] part number
+  - [13..16] SW version
+  - [17] coding type (`03` = short coding)
+  - [18..20] coding
+  - [21..26] WSC field
+
+  Check [17] = `03` on J502 before any write.
+- **Some 2005+ body modules refuse 1A 9B** and use `22 F1 87` / `22 06 00` instead (ovtsuite note). If J502 does that, this write format doesn't apply.
+
+**Login.** Ross-Tech's R8 procedure and two owner reports (2011, 2015) recode address 65 with **no login step**. Ross-Tech only says in general that "some modules" need one. In those repos, a login is written through the same 0x9A record with a flag bit, and security access is a separate service used for adaptation on engine ECUs.
+
+**Not found:** any published TP 2.0 bus capture of a coding write, and any test of this format on J502. The first write on J502 is therefore unverified, which is why it is gated on step 2's read-back check.
+
+Repos, in order of usefulness:
+1. **gmenounos/kw1281test (C#):** coding, adaptation, WSC; K-line.
+2. **bbear3d/ovtsuite (Python):** the same plus a TP 2.0 link layer for J2534/HEX-CAN.
+3. **domnulvlad/KWP1281-VWTP2.0_converter_ESP32:** 1A 9B layout emulation.
+4. **DaSonOfPoseidon/OBDCracker:** TP 2.0 on this exact adapter, read-only.
+5. **victorwitkamp/PoloCornering:** coding over TP 2.0 with an ELM327.
+
 ## Plan (each step gated on the one before)
 
 Before starting: engine running or a battery charger connected, ignition on, and nothing else using the adapter port.
@@ -87,9 +128,15 @@ Before starting: engine running or a battery charger connected, ignition on, and
 
 **Fallback:** VCDS (or any shop with VCDS/ODIS) does the same recode with a proven procedure in about 5 minutes: address 65 → Coding → "Do It!" with the coding unchanged → learning drive.
 
+## Recording
+
+Every car command is recorded in `data/audi_service.sqlite` (see `docs/database.md`). Add observations with
+`audi-service note "..." --kind drive --share`, or `--note "..."` on any car command. Findings from this
+plan are in the `finding` table (`audi-service finding list`).
+
 ## Code involved
 
 - `audi_service/tp20.py`: TP 2.0 transport (channel setup, A0/A1 parameters, ACKs, keep-alive, response-pending)
 - `audi_service/kwp.py`: read-only KWP2000 allowlist (`10 89`, `1A 9B`, `18 02 FF 00`, `21 xx`, `3E`). Everything else is refused before reaching the bus.
 - CLI commands: `vag-scan`, `vag-info`, `vag-dtc`, `vag-blocks`
-- Tests: `tests/test_tp20.py` with a simulated TP 2.0 module (15 tests pass in total)
+- Tests: `tests/test_tp20.py` with a simulated TP 2.0 module (28 tests pass in total; TP 2.0 tests run in both batched and plain-ELM modes, plus serial-level tests in `tests/test_monitor.py`)

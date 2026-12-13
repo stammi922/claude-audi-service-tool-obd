@@ -4,6 +4,8 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 .DS_Store
+# local history database (VIN, adapter serial, raw traffic) and exports
+data/
 # large scanned workshop manuals and personal photos stay local
 docs/r8-422-manuals/
 docs/photos/
