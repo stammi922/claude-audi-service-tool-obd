@@ -91,6 +91,22 @@ Repos, in order of usefulness:
 4. **DaSonOfPoseidon/OBDCracker:** TP 2.0 on this exact adapter, read-only.
 5. **victorwitkamp/PoloCornering:** coding over TP 2.0 with an ELM327.
 
+## Status 2026-12-13 (steps 1 and 2 done, read-only)
+
+TP 2.0 only works with the protocol-B fixes on branch `tp20-protocol-b` (not yet merged into main).
+
+- **J502 = TP 2.0 logical id 0x29** (tester TX 0x322). Identity: 420910273, SW 0030, "Reifendruck 3 H05".
+- **Coding 0422426**, type 03: 433 MHz, RoW, 2.4 bar front, 2.6 bar rear. This is the backup value for step 4.
+- **Fault codes:**
+  - 01521 "Sensor for Tire Pressure", status 0xE4. Probably "no signal".
+  - 02214 "Tire Pressure Warning: Defective", status 0x60.
+- **Groups 3/6/9/12:** four stored sensor IDs, all "Status 00h": 1.000.000.005, 1.000.000.006, 1.000.000.007, 1.000.000.008.
+- **Group 15:** empty fifth slot.
+- **Group 16:** `0.000.000.000 Status 00h UB. niO 0.00bar`, probably "no sensor currently received".
+- **Read conditions:** car stationary, engine running. Parked sensors transmit rarely, so "not received" here is expected and not conclusive.
+- **Still open:** whether the four IDs are the winter or the summer sensors. If they are the summer set, the recode-and-drive in steps 4–5 fits. To check: compare with the sensor IDs (tire shop tool), or read group 16 during or right after a drive.
+- All values are in the history DB (`module tp20:29`, findings 15–19).
+
 ## Plan (each step gated on the one before)
 
 Before starting: engine running or a battery charger connected, ignition on, and nothing else using the adapter port.
