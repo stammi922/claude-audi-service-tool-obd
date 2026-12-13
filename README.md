@@ -1,20 +1,78 @@
-# audi-service
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="audi-service" src="docs/images/logo-light.svg" width="520">
+  </picture>
+</p>
 
-A command line service tool and local status page for Audi/VAG cars, driven through an
-ELM327/STN adapter such as the **OBDLink EX**. It was built on a 2008 Audi R8 (type 42)
-and talks to the car's modules over **VW TP 2.0 / KWP2000**, the older VAG protocol most
-generic OBD apps cannot reach.
+<p align="center">
+  <b>Read fault codes, tyre sensors and the oil level from an Audi R8<br>
+  with an OBDLink adapter, on a local status page.</b>
+</p>
 
-What it does:
+<p align="center">
+  <a href="https://github.com/stammi922/claude-audi-service-tool-obd/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/stammi922/claude-audi-service-tool-obd/actions/workflows/tests.yml/badge.svg"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-0B0D10?logo=python&logoColor=FFD400">
+  <img alt="macOS and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-0B0D10">
+  <img alt="One dependency: pyserial" src="https://img.shields.io/badge/dependencies-pyserial-0B0D10">
+</p>
 
-- **Status page** (`audi-service ui`): adapter, battery voltage, every control module with
-  its fault codes, a tyre pressure view (learned sensors, last pressure heard), the engine's
-  oil level, and the findings collected so far.
-- **Reads:** module identity and coding, fault codes, measuring groups, OBD-II data and VIN.
-- **Two guarded writes:** re-send a module's own coding (how a TPMS module is made to learn
-  new wheels) and clear a module's fault codes. Both need a typed confirmation every time.
-- **History:** every command is recorded in a local SQLite database, so you can compare
-  readings over time.
+<p align="center">
+  <a href="#setup">Setup</a> ·
+  <a href="#what-you-get">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#safety">Safety</a> ·
+  <a href="docs/learnings/master.md">Handbook</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/status-tyres.png" alt="Status page with the tyre pressure module selected: four learned wheel sensors and the last pressure heard" width="900">
+</p>
+
+Most OBD apps stop at generic engine data. The modules that hold the interesting parts of a
+2000s Audi (tyre pressure, instruments, gateway, both engine computers of a V8) speak
+**VW TP 2.0 / KWP2000**. `audi-service` talks that protocol through a cheap OBDLink EX, finds
+every module on its own, and shows what it reads on a page you open in your browser. It was
+built on a 2008 Audi R8 4.2 (type 42) and fixed its tyre pressure warning after a wheel
+change, without a dealer visit. Other VAG cars of the TP 2.0 era (roughly 2000–2012) may
+work too, but have not been tested.
+
+## What you get
+
+Start it with `audi-service ui` and open http://127.0.0.1:8742. The page runs on your
+computer only and updates on its own.
+
+- **Top bar:** the car, whether the adapter is plugged in, battery voltage over the last
+  24 hours, and when the car last answered. **Check now** reads the adapter and the gateway.
+- **Modules:** every control module setup found, with part number, coding, fault count and
+  when its faults were last read. Click a row to open it.
+- **Module panel:** what the module does in plain words, its fault codes and the right
+  buttons for it:
+  - **Read now** refreshes identity, fault codes and the module's own readings.
+  - **Clear codes** clears its fault codes after you type `CLEAR <id>`.
+  - **Check first (dry run)** and **Send coding** re-send the coding the module reports, for
+    example to make the tyre pressure module learn new wheels. You type `RECODE <coding>`
+    to confirm.
+- **Tyre pressure view:** how many wheel sensors the module has learned, their IDs, the last
+  pressure it heard and the target pressures.
+- **Oil level view:** the engine's oil level reading in mm, with the coolant temperature at
+  each reading, so you compare like with like.
+
+- **Findings:** what has been worked out about this car so far, with how sure it is.
+- **Adapter output:** the live log of whatever the page is running, and the recent sessions.
+
+The page runs one job at a time, so it never fights another command for the adapter.
+
+## Screenshots
+
+*All screenshots use made-up demo data.*
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/status-setup.png" alt="First-run setup screen"><br><b>First run.</b> Setup finds the adapter, VIN and modules on its own.</td>
+    <td width="50%"><img src="docs/images/status-oil.png" alt="Engine module with oil level readings"><br><b>Oil level.</b> Readings in mm next to the coolant temperature.</td>
+  </tr>
+</table>
 
 ## Setup
 
@@ -27,20 +85,28 @@ cd claude-audi-service-tool-obd
 python3 -m venv .venv && .venv/bin/pip install -e .
 ```
 
-Then plug the adapter into the computer and the car, switch the ignition on, and run:
+Plug the adapter into the computer and into the car's OBD socket (under the dashboard), switch
+the ignition on, and start the page:
 
 ```bash
-.venv/bin/audi-service init
+.venv/bin/audi-service ui
 ```
 
-`init` creates `.env` and the history database, then finds everything the tool needs on its
-own: the adapter's port and serial number, the VIN, which modules answer, which of them is
-the engine, the tyre pressure module and the gateway, and whether the engine reports its
-oil level. It only reads; nothing is written to the car. The module search takes about ten
-minutes.
+The first visit shows **Set up this car**. Press **Start setup** and the page finds everything
+the tool needs, showing each result as it comes in:
 
-You can also do this from the page: start `audi-service ui` and the first visit shows a
-**Set up this car** screen that runs the same steps and shows each result as it comes in.
+- the adapter's port and serial number;
+- the battery voltage, to check the car is awake;
+- the VIN;
+- which modules answer (every address from 00 to EF);
+- which module runs the engine, the tyres and the gateway;
+- whether the engine reports its oil level.
+
+Setup only reads; nothing is written to the car. It takes about ten minutes, mostly waiting
+for modules to answer. The results go into `.env` and the history database, so later starts
+skip this step. **Run setup again** under the car name repeats it.
+
+Prefer the terminal? `.venv/bin/audi-service init` runs the same setup.
 
 ### Copy this to your agent for setup
 
@@ -76,33 +142,51 @@ unless I ask for it in that moment and confirm it myself.
 | Raw session logs, personal notes | `local/` | never |
 | Example settings with empty values | `.env.example` | yes |
 
-Real environment variables override `.env`. `audi-service db export` writes an anonymised
-extract (no full VIN, serials, workshop codes or raw traffic) if you want to share results.
+The page shows the VIN and adapter serial shortened. Real environment variables override
+`.env`. `audi-service db export` writes an anonymised extract if you want to share results:
+no full VIN, serials, workshop codes, wheel sensor IDs or raw traffic.
 
-## Everyday use
+## Command line
+
+Everything the page does is also a command:
 
 ```bash
-.venv/bin/audi-service ui                 # status page at http://127.0.0.1:8742
+.venv/bin/audi-service ui                 # status page (--port, --no-open)
+.venv/bin/audi-service init               # first-run setup
+.venv/bin/audi-service info               # adapter and battery voltage
 .venv/bin/audi-service vag-scan           # find all TP 2.0 modules
 .venv/bin/audi-service vag-info 29        # identity and coding of one module
 .venv/bin/audi-service vag-dtc 29         # its fault codes
 .venv/bin/audi-service vag-blocks 01 4 9  # measuring groups
+.venv/bin/audi-service finding list       # what is known so far
 .venv/bin/audi-service --help             # everything else
 ```
 
-Module numbers are TP 2.0 logical ids in hex; `init` writes the ones it recognised to `.env`.
+Module numbers are TP 2.0 logical ids in hex. They differ from the VCDS addresses (tyre
+pressure is address 65 but id 29); `init` writes the ones it recognised to `.env`.
 
 ## Safety
 
 - Reads are safe with the ignition on or the engine running.
-- A recode is refused below 12.0 V battery voltage. For every write the page asks you to type
-  the exact confirmation word (`RECODE <coding>`, `CLEAR <id>`); the CLI asks too.
+- Writes need you every time. The page and the CLI ask you to type the exact confirmation
+  (`RECODE <coding>`, `CLEAR <id>`).
+- A recode is refused below 12.0 V battery voltage.
 - Recoding only ever sends back the coding the module itself reports. There is no way to
   enter a coding by hand.
 - Only one program can use the adapter at a time. Close other OBD apps first.
 
 ## Learn more
 
-- `docs/` holds the TPMS procedure, the database layout and design notes.
-- `research_notes/` and `reports/` collect what is known about VAG diagnostics on STN adapters.
-- `DESIGN.md` describes the status page.
+- [`docs/learnings/master.md`](docs/learnings/master.md) is a handbook of everything learned
+  on this car: the adapter, the protocols, module discovery, the tyre pressure fix, the oil
+  level, and how the research was done. Hand it to an agent before it touches the car.
+- [`docs/tpms-recode-plan.md`](docs/tpms-recode-plan.md) is the tyre pressure procedure;
+  [`docs/database.md`](docs/database.md) is the database layout.
+- [`DESIGN.md`](DESIGN.md) describes the status page's design.
+
+## Disclaimer
+
+This is an independent hobby project. It is not affiliated with, endorsed by or connected to
+AUDI AG, the Volkswagen Group, Ross-Tech or OBDLink. Model names are used only to say which
+cars it was tested on. Working on a car's control modules carries risk; you use this tool at
+your own risk.
