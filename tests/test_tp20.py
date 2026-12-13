@@ -87,7 +87,36 @@ def car(request):
 
 
 def test_batching_detected(car):
-    assert tp20.configure(car) is car.batch
+    assert tp20.configure(car, batch=car.batch) is car.batch
+
+
+def test_default_config_has_no_stcmm_or_batching():
+    """On the R8 in protocol B, STCMM1 caused CAN ERROR and 'frame|STM' got no D0 (2026-12-13)."""
+    sent = []
+
+    class A:
+        def cmd(self, c, timeout=None):
+            sent.append(c)
+            return ["OK"]
+
+    assert tp20.configure(A()) is False
+    assert "STCMM1" not in sent and "STBC1" not in sent
+    # ATAT0 + ATST32 = fixed 200 ms wait per frame: the ECU's ACK timeout (~100 ms) expired,
+    # it repeated 50 89 and closed the channel (car test 2026-12-13). Adaptive timing is needed.
+    assert "ATAT0" not in sent and "ATAT1" in sent
+
+
+def test_setup_uses_short_receive_timeout():
+    """With ATST32 the gateway repeats D0 ~11 times and A0 arrives too late; ATST05 got D0 once
+    and A1 back (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    log = []
+    orig = car.cmd
+    car.cmd = lambda c, timeout=None: (log.append(c), orig(c, timeout))[1]
+    tp20.Channel(car, 0x01).open()
+    setup = next(i for i, c in enumerate(log) if c.startswith("01C0"))
+    assert log[:setup][::-1].index("ATST05") < log[:setup][::-1].index("ATSH200") + 2
+    assert "ATST32" in log[setup:]
 
 
 def test_channel_setup_is_dlc7_and_finds_tx_id(car):
@@ -144,3 +173,67 @@ def test_write_services_refused_before_bus(car):
             with pytest.raises(kwp.KWPError):
                 kwp.call(ch, req)
         assert len(car.sent) == n
+
+
+def test_configure_uses_raw_can_protocol_b():
+    """ATSP6 (ISO 15765) left the R8 gateway silent; user protocol B (11-bit, variable DLC,
+    500 kbit/s) got D0 on 2026-12-13."""
+    sent = []
+
+    class A:
+        def cmd(self, c, timeout=None):
+            sent.append(c)
+            return ["OK"]
+
+    tp20.configure(A())
+    assert "ATSP6" not in sent
+    assert sent.index("ATPBC001") < sent.index("ATSPB")
+    assert "STFAC" in sent and "ATV1" in sent and "ATCAF0" in sent
+
+
+def test_open_first_closes_a_stale_channel():
+    """The gateway allows one channel; a leftover one made setups go unanswered (D7 / NO DATA)
+    until A8 was sent on 0x740 (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    tp20.Channel(car, 0x01).open()
+    first_setup = next(i for i, (cid, d) in enumerate(car.sent) if cid == 0x200)
+    assert (0x740, b"\xA8") in car.sent[:first_setup]
+
+
+def test_params_sent_with_filter_on_ecu_id():
+    """In protocol B a cleared ATCRA left the A1 reply on 0x300 unseen; ATCRA300 before A0 got it
+    (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    log = []
+    orig = car.cmd
+    car.cmd = lambda c, timeout=None: (log.append(c), orig(c, timeout))[1]
+    tp20.Channel(car, 0x01).open()
+    a0 = next(i for i, c in enumerate(log) if c.startswith("A0"))
+    filters = [c for c in log[:a0] if c.startswith("ATCRA")]
+    assert filters[-1] == "ATCRA300"
+
+
+def test_formula_41_mm_and_36_count():
+    """R8 engine group 009 (2026-12-13): 41 72 B1 -> 57.0 mm, 36 3B 7C -> 15228."""
+    unit, fn = kwp.FORMULAS[0x41]
+    assert unit == "mm" and fn(0x72, 0xB1) == pytest.approx(57.0)
+    unit, fn = kwp.FORMULAS[0x36]
+    assert fn(0x3B, 0x7C) == 15228
+
+
+def test_unknown_formula_stays_raw():
+    assert 0xFE not in kwp.FORMULAS
+
+
+def test_dtcs_fall_back_to_18_00_for_bosch_engine():
+    """R8 MED9.1 (2026-12-13): 18 02 FF 00 -> 7F 18 12, 18 00 FF 00 -> 58 00 (no codes)."""
+    class Ch:
+        def request(self, req):
+            if req == bytes([0x18, 0x02, 0xFF, 0x00]):
+                return bytes([0x7F, 0x18, 0x12])
+            if req == bytes([0x18, 0x00, 0xFF, 0x00]):
+                return bytes([0x58, 0x01, 0x46, 0x9E, 0x23])
+            raise AssertionError(req.hex())
+
+    dtcs = kwp.read_dtcs(Ch())
+    assert [(d.code, d.status) for d in dtcs] == [(0x469E, 0x23)]

@@ -75,7 +75,14 @@ class DTC:
 
 
 def read_dtcs(ch: Channel) -> list[DTC]:
-    r = call(ch, bytes([0x18, 0x02, 0xFF, 0x00]))
+    try:
+        r = call(ch, bytes([0x18, 0x02, 0xFF, 0x00]))
+    except KWPError as e:
+        # Bosch MED9.1 on the R8 rejects status group 02 (subFunctionNotSupported) and answers
+        # 18 00 FF 00 instead (car test 2026-12-13).
+        if "subFunctionNotSupported" not in str(e):
+            raise
+        r = call(ch, bytes([0x18, 0x00, 0xFF, 0x00]))
     count, body = r[1], r[2:]
     out = [DTC((body[i] << 8) | body[i + 1], body[i + 2]) for i in range(0, len(body) - 2, 3)]
     return out[:count] if count else out
@@ -87,6 +94,10 @@ FORMULAS = {
     0x05: ("°C", lambda a, b: a * (b - 100) * 0.1),
     0x06: ("V", lambda a, b: 0.001 * a * b),
     0x07: ("km/h", lambda a, b: 0.01 * a * b),
+    # From the community KWP1281/KWP2000 formula table (mnaberez gist); seen on the R8 engine,
+    # group 009, 2026-12-13. Unit meaning there (oil level?) still unverified.
+    0x36: ("count", lambda a, b: a * 256 + b),
+    0x41: ("mm", lambda a, b: 0.01 * a * (b - 127)),
 }
 
 
