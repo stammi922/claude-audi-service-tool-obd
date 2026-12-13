@@ -1,0 +1,119 @@
+import pytest
+
+from audi_service import kwp, tp20
+from audi_service.adapter import Adapter
+
+
+def h(cid, data: bytes) -> str:
+    return f"{cid:03X}" + data.hex().upper()
+
+
+class FakeTP20Car(Adapter):
+    """One TP 2.0 module at logical id 0x1F: tester tx 0x740, ECU -> tester on 0x300.
+    Answers 10 89, 1A 9B (multi-frame), 18 02 FF 00 (two DTCs), 21 01 (one block);
+    the first 18.. reply is preceded by 7F 18 78 (response pending)."""
+
+    def __init__(self, present=(0x1F,)):
+        self.present = present
+        self.sh = 0
+        self.sent = []
+        self.ecu_seq = 0
+        self.pending_once = True
+        self.queue: list[str] = []
+
+    def _reply(self, payload: bytes) -> list[str]:
+        body = len(payload).to_bytes(2, "big") + payload
+        chunks = [body[i:i + 7] for i in range(0, len(body), 7)]
+        out = []
+        for i, c in enumerate(chunks):
+            op = 0x10 if i == len(chunks) - 1 else 0x20
+            out.append(h(0x300, bytes([op | self.ecu_seq]) + c))
+            self.ecu_seq = (self.ecu_seq + 1) & 0xF
+        return out
+
+    def cmd(self, c, timeout=None):
+        if c.startswith("ATSH"):
+            self.sh = int(c[4:], 16)
+            return ["OK"]
+        if c.startswith("AT") or c.startswith("ST"):
+            return ["OK"]
+        data = bytes.fromhex(c)
+        self.sent.append((self.sh, data))
+        if self.sh == 0x200:
+            if data[0] in self.present and len(data) == 7:
+                return [h(0x200 + data[0], bytes([0x00, 0xD0, 0x00, 0x03, 0x40, 0x07, 0x01]))]
+            return ["NO DATA"]
+        if self.sh != 0x740:
+            return ["NO DATA"]
+        if data[0] == 0xA0:
+            return [h(0x300, bytes([0xA1, 0x0F, 0x8A, 0xFF, 0x4A, 0xFF]))]
+        if data[0] == 0xA3:
+            q, self.queue = self.queue, []
+            return [h(0x300, bytes([0xA1, 0x0F, 0x8A, 0xFF, 0x4A, 0xFF]))] + q
+        if data[0] == 0xA8 or data[0] >> 4 == 0xB:
+            return ["NO DATA"]
+        seq = data[0] & 0xF
+        ack = h(0x300, bytes([0xB0 | ((seq + 1) & 0xF)]))
+        req = data[3:3 + int.from_bytes(data[1:3], "big")]
+        if req == b"\x10\x89":
+            return [ack] + self._reply(b"\x50\x89")
+        if req == b"\x1A\x9B":
+            return [ack] + self._reply(b"\x5A\x9B" + b"4F0907273B  RDK         H05 0010")
+        if req == b"\x18\x02\xFF\x00":
+            if self.pending_once:
+                self.pending_once = False
+                self.queue = self._reply(b"\x58\x02\x05\x33\x23\x05\x34\x23")
+                return [ack] + self._reply(b"\x7F\x18\x78")
+        if req == b"\x21\x01":
+            return [ack] + self._reply(b"\x61\x01\x07\x64\x0A\x05\x0A\x7D")
+        return [ack] + self._reply(b"\x7F" + req[:1] + b"\x11")
+
+
+def test_channel_setup_is_dlc7_and_finds_tx_id():
+    car = FakeTP20Car()
+    with tp20.Channel(car, 0x1F) as ch:
+        assert ch.tx == 0x740 and ch.rx == 0x300
+    setup = [d for sh, d in car.sent if sh == 0x200][0]
+    assert setup == bytes([0x1F, 0xC0, 0x00, 0x10, 0x00, 0x03, 0x01])
+    assert car.sent[-1] == (0x740, b"\xA8")  # channel closed
+
+
+def test_absent_module_raises():
+    with pytest.raises(tp20.TP20Error):
+        tp20.Channel(FakeTP20Car(), 0x65).open(retries=0)
+
+
+def test_ident_multiframe_and_ack():
+    car = FakeTP20Car()
+    with tp20.Channel(car, 0x1F) as ch:
+        kwp.start_session(ch)
+        ident = kwp.read_ident(ch)
+    assert "4F0907273B" in ident["text"] and "RDK" in ident["text"]
+    acks = [d for sh, d in car.sent if sh == 0x740 and d[0] >> 4 == 0xB]
+    assert acks, "tester must ACK frames that request it"
+
+
+def test_dtcs_after_response_pending():
+    car = FakeTP20Car()
+    with tp20.Channel(car, 0x1F) as ch:
+        dtcs = kwp.read_dtcs(ch)
+    assert [d.code for d in dtcs] == [0x0533, 0x0534]
+    assert str(dtcs[0]) == "01331  status 0x23"
+
+
+def test_measuring_block_decodes_known_formulas():
+    car = FakeTP20Car()
+    with tp20.Channel(car, 0x1F) as ch:
+        vals = kwp.read_group(ch, 1)
+    assert vals[0].startswith("10.0 km/h")
+    assert vals[1].startswith("25.0 °C")  # 10 * (125 - 100) * 0.1
+
+
+def test_write_services_refused_before_bus():
+    car = FakeTP20Car()
+    with tp20.Channel(car, 0x1F) as ch:
+        n = len(car.sent)
+        for req in (b"\x2E\x01\x02", b"\x3B\x01\x00", b"\x14\xFF\x00", b"\x10\x85", b"\x31\x01"):
+            with pytest.raises(kwp.KWPError):
+                kwp.call(ch, req)
+        assert len(car.sent) == n

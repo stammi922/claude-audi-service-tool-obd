@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.DS_Store
+# large scanned workshop manuals and personal photos stay local
+docs/r8-422-manuals/
+docs/photos/
