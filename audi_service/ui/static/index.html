@@ -12,6 +12,9 @@
   <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 5h4M10 5h11M3 12h4M10 12h11M3 19h4M10 19h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 17.5v2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 </svg>
 
@@ -26,6 +29,7 @@
     <span class="lbl">Vehicle</span>
     <span class="val" id="veh-model">—</span>
     <span class="sub" id="veh-sub">—</span>
+    <button class="link" id="btn-setup" type="button" hidden>Run setup again</button>
   </div>
   <div class="seg" id="seg-adapter">
     <span class="lbl">Adapter</span>
@@ -46,6 +50,37 @@
   <div class="seg seg-act">
     <button class="btn btn-pri" id="btn-check" type="button"><svg class="ico"><use href="#i-refresh"/></svg>Check now</button>
     <span class="sub" id="check-sub">reads adapter and gateway 1F</span>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-h" hidden>
+  <div class="su-intro">
+    <h1 id="setup-h">Set up this car</h1>
+    <p class="su-lede">Setup finds your adapter, reads the car's VIN and asks every module who it is, so this page knows which one handles the engine, the tyres and the oil level. It only reads: nothing is written to the car. It takes about ten minutes, most of it waiting for modules to answer.</p>
+    <h2>Before you start</h2>
+    <ul class="su-pre" id="su-pre">
+      <li data-pre="usb"><svg class="mk"><use href="#i-ok"/></svg><div><b>OBDLink plugged into this computer</b><span class="sub" data-note></span></div></li>
+      <li data-pre="car"><svg class="mk"><use href="#i-ok"/></svg><div><b>Adapter in the car's OBD socket, ignition on</b><span class="sub" data-note>The socket is under the dashboard on the driver's side. The engine may run. Checked when setup starts.</span></div></li>
+      <li data-pre="free"><svg class="mk"><use href="#i-ok"/></svg><div><b>No other program using the adapter</b><span class="sub" data-note></span></div></li>
+    </ul>
+    <div class="su-go">
+      <button class="btn btn-pri" id="btn-setup-start" type="button">Start setup</button>
+      <button class="btn btn-ghost" id="btn-setup-skip" type="button">Skip for now</button>
+    </div>
+    <p class="sub su-note" id="su-note">Without setup the page still works, but shows no VIN and no tyre or oil views.</p>
+    <p class="sub su-note">Everything setup finds is saved in <code>.env</code> on this computer. That file is never committed, so your VIN and adapter serial stay off GitHub.</p>
+  </div>
+  <div class="su-run">
+    <h2>What setup finds <span class="su-state" id="su-state"></span></h2>
+    <ol class="su-steps" id="su-steps"></ol>
+    <div class="su-mods" id="su-mods" hidden>
+      <div class="su-bar" id="su-bar" role="progressbar" aria-label="Modules asked" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <ol class="su-found" id="su-found" aria-label="Modules found"></ol>
+    </div>
+    <div class="su-end" id="su-end" hidden>
+      <p id="su-end-text"></p>
+      <button class="btn btn-pri" id="btn-setup-open" type="button">Open the status page</button>
+    </div>
   </div>
 </section>
 

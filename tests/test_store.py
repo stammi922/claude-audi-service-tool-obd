@@ -1,7 +1,7 @@
 import json
 
 from audi_service import cli, kwp, store
-from audi_service.backfill import VIN, backfill
+from audi_service.backfill import SERIAL, VIN, backfill
 
 
 def test_recorder_session_readings_and_dtcs():
@@ -38,7 +38,7 @@ def test_export_is_anonymised():
     rec.ident(mid, raw="AA", part_number="420910273B", coding=462426, wsc_field="78903 2B2B26E")
     data = json.dumps(s.export_shareable(include_readings=True))
     assert VIN not in data
-    assert "000000000000" not in data          # adapter serial
+    assert SERIAL not in data                  # adapter serial
     assert "78903 2B2B26E" not in data          # workshop-code field
     assert "Another Claude session" not in data  # private note
     assert "Huf" in data                        # shareable finding

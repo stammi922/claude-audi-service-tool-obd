@@ -12,3 +12,7 @@ build-backend = "setuptools.build_meta"
 packages = ["audi_service", "audi_service.ui"]
 [tool.setuptools.package-data]
 "audi_service.ui" = ["static/*", "static/fonts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["local", "data", ".venv"]

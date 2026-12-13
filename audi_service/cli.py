@@ -10,11 +10,13 @@ import json
 import sys
 import time
 
-from . import __version__, coding, kwp, obd, store, tp20, uds
+import os
+
+from . import __version__, coding, config, kwp, obd, store, tp20, uds
 from .adapter import Adapter, AdapterError, NoData
 
 CAR_COMMANDS = {"info", "scan", "dtc", "clear", "live", "modules", "read-did", "uds-dtc",
-                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "vag-recode-same", "vag-clear", "raw"}
+                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "vag-recode-same", "vag-clear", "raw", "init"}
 
 
 def _open(args) -> Adapter:
@@ -358,6 +360,64 @@ def cmd_vag_clear(args) -> int:
     return 0 if result in ("ok", "none") else 1
 
 
+def cmd_init(args) -> int:
+    """First run: create .env and the database, then discover adapter, VIN and module roles."""
+    import shutil
+    from datetime import date
+
+    from . import discover
+    from .adapter import find_port
+
+    def emit(e: dict) -> None:
+        if args.json:
+            print(json.dumps(e), flush=True)
+        elif e["state"] != "run" or e["step"] != "modules":
+            mark = {"run": "..", "ok": "ok", "warn": "!!", "fail": "XX"}[e["state"]]
+            print(f"[{mark}] {e['text']}", flush=True)
+
+    env_path = config.ENV_PATH
+    if not env_path.exists():
+        if config.EXAMPLE_PATH.exists():
+            shutil.copy(config.EXAMPLE_PATH, env_path)
+        else:
+            env_path.write_text("")
+    emit({"step": "files", "state": "ok", "text": f"Settings in {env_path}, history in {args.db}"})
+    found = {"AUDI_SERVICE_DB": args.db}
+    if args.no_car:
+        config.save(found, env_path)
+        return 0
+    port = args.port or find_port()
+    if not port:
+        emit({"step": "adapter", "state": "fail",
+              "text": "No adapter found. Plug the OBDLink into USB (and the car), then run setup again."})
+        config.save(found, env_path)
+        return 1
+    args.port = port
+    failed = []
+
+    def track(e: dict) -> None:
+        if e["state"] == "fail":
+            failed.append(e["step"])
+        emit(e)
+
+    a = _open(args)
+    try:
+        lo, hi = args.range
+        found.update(discover.run(a, track, lo, hi,
+                                  on_ident=lambda dest, tx, ident: _record_ident(args, dest, tx, ident)))
+    finally:
+        _close(args, a)
+    if found.get("AUDI_SERVICE_VIN"):
+        args.rec.set_vehicle(found["AUDI_SERVICE_VIN"], make="Audi")
+    if not failed:
+        found["AUDI_SERVICE_SETUP_DONE"] = date.today().isoformat()
+    config.save({k: v for k, v in found.items() if v}, env_path)
+    emit({"step": "done", "state": "fail" if failed else "ok",
+          "text": "Setup stopped early; fix the step above and run it again." if failed
+          else f"Setup done. Values saved to {env_path}."})
+    return 1 if failed else 0
+
+
 def cmd_ui(args) -> int:
     from .ui.server import serve
     serve(args.db, port=args.ui_port, open_browser=not args.no_open)
@@ -451,13 +511,17 @@ def cmd_db(args) -> int:
 
 
 def main(argv=None) -> int:
+    config.apply(config.ENV_PATH)  # local .env: port, VIN, DB path, module roles
     p = argparse.ArgumentParser(prog="audi-service", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=__version__)
-    p.add_argument("--port", help="serial port (default: auto-detect usbserial)")
+    port = os.environ.get("AUDI_SERVICE_PORT") or None
+    p.add_argument("--port", default=port if port and os.path.exists(port) else None,
+                   help="serial port (default: AUDI_SERVICE_PORT from .env, else auto-detect usbserial)")
     p.add_argument("--baud", type=int, help="baud rate (default: auto, OBDLink EX = 115200)")
     p.add_argument("--protocol", default="0", help="ATSP code, 0=auto 6=CAN11/500 5=KWP fast 4=KWP 5-baud")
-    p.add_argument("--db", default=str(store.DEFAULT_PATH), help="history database (SQLite)")
+    p.add_argument("--db", default=os.environ.get("AUDI_SERVICE_DB") or str(store.DEFAULT_PATH),
+                   help="history database (SQLite; default AUDI_SERVICE_DB from .env)")
     p.add_argument("--no-record", action="store_true", help="do not record this run")
     p.add_argument("--note", help="attach an observation to this run's session")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -531,6 +595,12 @@ def main(argv=None) -> int:
     f.add_argument("--source", action="append", help="URL or document reference (repeatable)")
     f.add_argument("--share", action="store_true")
     f.set_defaults(fn=cmd_finding)
+    it = sub.add_parser("init", help="first-run setup: .env, database, discover adapter, VIN and modules (read-only)")
+    it.add_argument("--json", action="store_true", help="one JSON progress event per line (for the status page)")
+    it.add_argument("--no-car", action="store_true", help="only create .env and the database")
+    it.add_argument("--range", nargs=2, type=_hex, default=[0x00, 0xEF], metavar=("LO", "HI"),
+                    help="hex TP 2.0 logical id range to sweep (default 00 EF)")
+    it.set_defaults(fn=cmd_init)
     db = sub.add_parser("db", help="inspect the history database")
     db.add_argument("action", choices=["path", "sessions", "show", "export", "backfill"])
     db.add_argument("--id", type=int, help="session id for 'show' (default: latest)")

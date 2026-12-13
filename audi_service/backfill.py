@@ -3,9 +3,13 @@
 Running it twice does nothing."""
 from __future__ import annotations
 
+import os
+
 from .store import Store
 
-VIN = "WUAZZZ4248N000000"
+# The author's own car; real values come from the local .env (never committed).
+VIN = os.environ.get("AUDI_SERVICE_VIN") or "WUAZZZ4248N000000"
+SERIAL = os.environ.get("AUDI_SERVICE_ADAPTER_SERIAL") or "000000000000"
 RT_R8 = "https://wiki.ross-tech.com/wiki/index.php/Audi_R8_(42)_Tire_Pressure_Monitoring_System"
 R8TALK_RECODE = "https://www.r8talk.com/threads/tpms-sensor-help.6922/"
 R8TALK_NEWWHEELS = "https://www.r8talk.com/threads/installed-new-wheels-and-the-tpms-is-not-working.4731/"
@@ -39,7 +43,7 @@ def backfill(s: Store) -> str:
     vid = s.vehicle(VIN, make="Audi", model="R8 Coupé 4.2 FSI quattro", type_code="42",
                     model_year="2008 (VIN digit 10 = 8)", market="EU",
                     notes="Owner says 2007; VIN model-year code reads 2008.")
-    aid = s.adapter("000000000000", device="OBDLink EX r2.7.1", chip="STN2232 v5.12.4",
+    aid = s.adapter(SERIAL, device="OBDLink EX r2.7.1", chip="STN2232 v5.12.4",
                     elm_version="ELM327 v1.4b")
     eng = s.module(vid, "can:7E0", name="Engine (OBD-II)", protocol="obd", can_tx=0x7E0, can_rx=0x7E8)
     ecu2 = s.module(vid, "can:7E2", name="Second OBD-II ECU (answers on 7EA; likely transmission)",

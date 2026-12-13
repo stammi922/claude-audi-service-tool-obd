@@ -16,3 +16,8 @@ logs/*.trace
 .impeccable/reference/
 .impeccable/questions/
 .impeccable/hook.cache.json
+
+# local settings (VIN, adapter serial, port) and car-specific notes and logs: never committed
+.env
+local/
+logs/

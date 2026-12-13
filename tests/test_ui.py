@@ -11,18 +11,21 @@ from audi_service import store
 from audi_service.ui import server
 
 
+R8 = {"gateway": "1F", "tpms": "29", "engines": ["01", "15"], "cluster": "07", "oil_group": 9}
+
+
 def test_build_commands_maps_reads():
-    assert server.build_commands("check") == ([["info"], ["vag-info", "1F"]], None)
+    assert server.build_commands("check", roles=R8) == ([["info"], ["vag-info", "1F"]], None)
     assert server.build_commands("dtc", "29") == ([["vag-dtc", "29"]], None)
     assert server.build_commands("blocks", "29", [3, 6, 999, 9]) == ([["vag-blocks", "29", "3", "6", "9"]], None)
 
 
 def test_refresh_reads_what_the_panel_shows():
-    assert server.build_commands("refresh", "29") == (
+    assert server.build_commands("refresh", "29", roles=R8) == (
         [["vag-dtc", "29"], ["vag-blocks", "29", "3", "6", "9", "12", "15", "16"]], None)
-    assert server.build_commands("refresh", "01") == (
+    assert server.build_commands("refresh", "01", roles=R8) == (
         [["vag-info", "01"], ["vag-dtc", "01"], ["vag-blocks", "01", "4", "9", "11"]], None)
-    assert server.build_commands("refresh", "07") == ([["vag-info", "07"], ["vag-dtc", "07"]], None)
+    assert server.build_commands("refresh", "07", roles=R8) == ([["vag-info", "07"], ["vag-dtc", "07"]], None)
 
 
 def test_build_commands_writes_need_their_confirmation_word():
@@ -128,7 +131,25 @@ def test_detail_joins_field_only_groups_and_reads_oil(tmp_path):
     c.execute("INSERT INTO finding (topic, title, body, status, shareable, created_at, updated_at) VALUES ('oil', 'oil level', 'b', 'hypothesis', 0, 'x', 'x')")
     c.commit()
     st.close()
-    d = server.module_detail(db, "01")
+    d = server.module_detail(db, "01", roles=R8)
     assert {"group": 9, "text": "62.0 mm | 38.0 mm", "ts": "2026-12-13T12:25:21.908+00:00"} in d["groups"]
     assert d["oil"] == [{"ts": "2026-12-13T12:25:21.907+00:00", "mm": 62.0, "field2": 38.0, "coolant": 93.0}]
     assert [f["title"] for f in d["findings"]] == ["oil level"]
+
+
+def test_unconfigured_car_gets_plain_actions():
+    none = {"gateway": None, "tpms": None, "engines": [], "cluster": None, "oil_group": None}
+    assert server.build_commands("check", roles=none) == ([["info"]], None)
+    assert server.build_commands("refresh", "29", roles=none) == ([["vag-info", "29"], ["vag-dtc", "29"]], None)
+
+
+def test_setup_action_runs_init_json():
+    assert server.build_commands("setup") == ([["init", "--json"]], None)
+
+
+def test_setup_state_masks_values():
+    s = server.setup_state({"AUDI_SERVICE_SETUP_DONE": "2026-12-13", "AUDI_SERVICE_VIN": "WAUZZZ0000X000123",
+                            "AUDI_SERVICE_ADAPTER_SERIAL": "000000000999", "AUDI_SERVICE_PORT": "/dev/x"})
+    assert s == {"done": True, "date": "2026-12-13", "port": "/dev/x", "adapter_serial": "000…999",
+                 "vin": "WAUZZZ…123"}
+    assert server.setup_state({})["done"] is False

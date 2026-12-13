@@ -68,6 +68,20 @@ def read_ident(ch: Channel) -> dict:
     return parse_ident(call(ch, bytes([0x1A, 0x9B]))[2:])
 
 
+def _plain(b: bytes) -> str:
+    return " ".join("".join(chr(c) if 32 <= c < 127 else " " for c in b).replace("__", " ").split())
+
+
+def ident_fallback(raw_hex: str) -> tuple[str | None, str | None, str | None]:
+    """Part, SW and component for identities whose coding-type byte is not 03 (long coding
+    modules such as the gateway and engine ECUs share the same 12/4/../26 offsets)."""
+    r = bytes.fromhex(raw_hex)
+    if len(r) < 16:
+        return None, None, _plain(r) or None
+    return _plain(r[0:12]) or None, _plain(r[12:16]) or None, (_plain(r[26:]) if len(r) > 26 else None) or None
+
+
+
 @dataclass
 class DTC:
     code: int     # VAG 5-digit fault number

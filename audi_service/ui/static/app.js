@@ -82,13 +82,14 @@ function renderPass() {
     $("seg-car").dataset.tone = failed ? "warn" : live ? "" : "stale";
     $("car-sub").textContent = failed ? (ls.error || "see adapter output") : `last module reply ${ago(c.last_module_reply)}`;
   } else { $("car-state").textContent = "Not reached"; $("car-sub").textContent = "No module has answered yet."; $("seg-car").dataset.tone = ""; }
-  $("check-sub").textContent = !st.port.present ? "Plug in the adapter to check" : st.port.holder ? "Adapter busy in another program" : st.adapter ? `adapter seen ${ago(st.adapter.last_seen)}` : "reads adapter and gateway 1F";
+  $("check-sub").textContent = !st.port.present ? "Plug in the adapter to check" : st.port.holder ? "Adapter busy in another program" : st.adapter ? `adapter seen ${ago(st.adapter.last_seen)}` : roles().gateway ? `reads adapter and gateway ${roles().gateway}` : "reads the adapter";
   const why = !st.port.present ? "Plug in the adapter to read or write." : st.port.holder ? `Adapter held by ${st.port.holder.command}. Close it to continue.` : (st.job && st.job.state === "running") ? "An action is running. Wait for it to finish." : "";
   document.querySelectorAll(".why").forEach((n) => { n.textContent = why; n.hidden = !why; });
 
   const run = canRun();
   document.querySelectorAll("[data-act], #btn-check, #btn-scan, #grp-form button").forEach((b) => { b.disabled = !run || (b.closest(".side") && !S.selected); });
   updateConfirms();
+  renderSetup();
 }
 
 function drawTrace(hist) {
@@ -104,6 +105,103 @@ function drawTrace(hist) {
   svg.append(mk("line", { class: "floor", x1: 2, x2: W - 38, y1: y(12), y2: y(12) }));
   svg.append(mk("polyline", { class: "line", points: hist.map((h) => `${x(h[0]).toFixed(1)},${y(h[1]).toFixed(1)}`).join(" ") }));
   const lbl = mk("text", { x: W - 34, y: y(12) + 3 }); lbl.textContent = "12.0"; svg.append(lbl);
+}
+
+/* ---------- first-run setup ---------- */
+const SKIP_KEY = "audi-service.setup-skipped";
+const STEPS = [
+  ["adapter", "Adapter", "Port and serial number of the OBDLink."],
+  ["power", "Ignition", "Battery voltage, to make sure the car is awake."],
+  ["vin", "VIN", "The vehicle identification number, over OBD-II."],
+  ["modules", "Modules", "Every address from 00 to EF, asked who it is."],
+  ["roles", "What's what", "Which module runs the engine, the tyres and the gateway."],
+  ["oil", "Oil level", "Whether the engine reports its oil level."],
+];
+function maskMid(v, keep = 6) { return v && v.length > keep + 4 ? `${v.slice(0, keep)}…${v.slice(-3)}` : v; }
+function setupEvents() {
+  const j = S.job; if (!j || j.action !== "setup") return [];
+  return j.log.filter((l) => l.startsWith("{")).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+function stepValue(e) {
+  const v = e.value || {};
+  if (e.step === "adapter" && e.state === "ok") return [v.port, v.serial ? `serial ${maskMid(v.serial, 3)}` : null].filter(Boolean).join(" · ");
+  if (e.step === "power" && v.volts != null) return `${Number(v.volts).toFixed(1)} V`;
+  if (e.step === "vin" && v.vin) return maskMid(v.vin);
+  if (e.step === "roles") return [v.engines && v.engines.length ? `engine ${v.engines.join(", ")}` : null, v.tpms ? `tyres ${v.tpms}` : null, v.gateway ? `gateway ${v.gateway}` : null, v.cluster ? `instruments ${v.cluster}` : null].filter(Boolean).join(" · ");
+  if (e.step === "oil" && v.group) return `group ${String(v.group).padStart(3, "0")}`;
+  if (e.step === "modules" && e.state === "ok" && v.modules) return `${v.modules.length} modules`;
+  return "";
+}
+
+function renderSetup() {
+  const box = S.su || (S.su = { mods: $("su-mods"), found: $("su-found"), bar: $("su-bar") });
+  const st = S.status; if (!st) return;
+  const evs = setupEvents(), job = S.job;
+  const running = !!job && job.action === "setup" && job.state === "running";
+  if (S.setupView === undefined) S.setupView = !st.setup.done && !store(SKIP_KEY);
+  if (running) S.setupView = true;
+  document.body.classList.toggle("onboarding", !!S.setupView);
+  $("setup").hidden = !S.setupView;
+  $("btn-setup").hidden = !st.setup.done || !!S.setupView;
+  if (!S.setupView) return;
+
+  const p = st.port, pre = (k, ok, note) => { const li = document.querySelector(`[data-pre="${k}"]`); li.dataset.s = ok ? "ok" : "wait"; if (note != null) li.querySelector("[data-note]").textContent = note; };
+  pre("usb", p.present, p.present ? `Found on ${p.path.replace("/dev/", "")}` : "Not found yet. Plug it in; this list updates by itself.");
+  const pw = evs.filter((e) => e.step === "power" && e.state !== "run").pop();
+  const car = document.querySelector('[data-pre="car"]'); car.dataset.s = pw ? (pw.state === "ok" ? "ok" : "fail") : "wait";
+  if (pw && pw.state !== "ok") car.querySelector("[data-note]").textContent = pw.text;
+  pre("free", p.present && !p.holder, p.holder ? `Held by ${p.holder.command} (pid ${p.holder.pid}). Close it first.` : p.present ? "Free" : "");
+
+  const last = {}; evs.forEach((e) => { last[e.step] = e; });
+  const done = !!job && job.action === "setup" && job.state !== "running" && evs.length > 0;
+  const seen = new Set([...box.found.children].map((n) => n.dataset.id));
+  const ol = $("su-steps"); ol.replaceChildren();
+  STEPS.forEach(([k, title, hint]) => {
+    const e = last[k], li = el("li"), d = el("div");
+    if (e) li.dataset.s = e.state; else if (done) li.dataset.s = "wait";
+    const mk = document.createElementNS("http://www.w3.org/2000/svg", "svg"); mk.setAttribute("class", "mk");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", e && e.state === "warn" ? "#i-warn" : e && e.state === "fail" ? "#i-fail" : "#i-ok"); mk.append(use);
+    d.append(el("b", null, title));
+    const val = e ? stepValue(e) : "";
+    if (val) d.append(el("span", "val", val));
+    const text = !e ? (done ? "Not reached." : hint) : e.state === "ok" && val ? "" : (e.step === "modules" && e.state === "run" ? `${(e.value && e.value.found) || 0} found so far` : e.text);
+    if (text) d.append(el("span", "sub", text.replace(/WUA\w{14}|\b[A-HJ-NPR-Z0-9]{17}\b/g, (v) => maskMid(v))));
+    if (k === "modules") d.append(box.mods);
+    li.append(mk, d); ol.append(li);
+  });
+
+  /* modules appear as they answer */
+  const found = evs.filter((e) => e.step === "modules" && e.value && e.value.module).map((e) => e.value.module);
+  const prog = evs.filter((e) => e.step === "modules" && e.value && e.value.at != null).pop();
+  box.mods.hidden = !found.length && !prog;
+  if (prog) {
+    const v = prog.value, pct = last.modules && last.modules.state !== "run" ? 100 : Math.round(((v.at - v.lo) / Math.max(1, v.hi - v.lo)) * 100);
+    box.bar.firstElementChild.style.width = `${pct}%`; box.bar.setAttribute("aria-valuenow", pct);
+  }
+  const r = last.roles && last.roles.value ? last.roles.value : {};
+  box.found.replaceChildren(...found.map((m) => {
+    const li = el("li", seen.has(m.id) || reduceMotion ? "" : "new"); li.dataset.id = m.id;
+    const isRole = m.id === r.tpms || m.id === r.gateway || m.id === r.cluster || (r.engines || []).includes(m.id);
+    if (isRole) li.classList.add("role");
+    const flap = el("span", "flap"); [...m.id].forEach((ch) => flap.append(el("b", null, ch)));
+    li.append(flap, el("span", null, m.component || m.part_number || "answers, no name")); li.title = [m.part_number, m.component].filter(Boolean).join(" · ");
+    return li;
+  }));
+
+  $("su-state").textContent = running ? "running" : done ? (job.state === "ok" ? "done" : "stopped") : "";
+  const startBtn = $("btn-setup-start");
+  startBtn.textContent = running ? "Setup running…" : done ? "Run setup again" : "Start setup";
+  startBtn.disabled = running || !canRun();
+  $("btn-setup-skip").hidden = running || (done && job.state === "ok");
+  $("su-end").hidden = !done;
+  if (done) {
+    const ok = job.state === "ok", n = found.length;
+    $("su-end-text").textContent = ok ? `Done. ${n} modules answered. The values are saved in .env on this computer.`
+      : (last.done && last.done.text) || "Setup stopped. Fix the step marked in red, then run it again.";
+    $("btn-setup-open").hidden = !ok;
+    $("su-end").dataset.s = ok ? "ok" : "fail";
+  }
 }
 
 /* ---------- board ---------- */
@@ -123,7 +221,7 @@ function rowFor(m) {
   const li = el("li", "row"); li.dataset.id = m.id; li.tabIndex = 0;
   if (S.selected === m.id) li.setAttribute("aria-current", "true");
   const flap = el("span", "flap"); [...m.id].forEach((ch) => flap.append(el("b", null, ch)));
-  const plain = KNOWN[m.id] ? KNOWN[m.id][0] : m.name;
+  const d = describe(m), plain = d ? d[0] : m.name;
   const name = el("span", "r-name" + (plain ? "" : " unknown"), plain || `Module ${m.id}`);
   if (plain && m.name && plain !== m.name) name.title = m.name;
   const part = el("span", "r-mono r-part" + (m.part ? "" : " r-dim"), m.part || "—");
@@ -180,11 +278,6 @@ async function select(id, userPick) {
 /* What each module is, in plain words. Names are what the modules report about themselves;
    purposes only for modules this project has worked with. */
 const KNOWN = {
-  "01": ["Engine bank 1", "Runs the V8 (one of two engine computers). Look here when the engine light is on."],
-  "15": ["Engine bank 2", "The second engine computer for the other cylinder bank."],
-  "07": ["Instruments", "The dashboard display in front of the driver."],
-  "1F": ["Gateway", "Connects the car's networks. This tool reaches every other module through it."],
-  "29": ["Tyre pressure", "Listens to the four wheel sensors and warns when a tyre loses pressure. After fitting other wheels it has to learn their sensors."],
   "0C": ["Damping control", "Adjusts the shock absorbers (magnetic ride)."],
   "22": ["Door control", "Window, mirror and lock electronics in one door."],
   "23": ["Door control", "Window, mirror and lock electronics in the other door."],
@@ -194,6 +287,20 @@ const KNOWN = {
   "5B": ["Navigation (RNS-E)", "A second address of the navigation unit."],
   "53": ["Sound amplifier", "Drives the speakers."],
 };
+/* Roles come from setup (.env): which logical id is the engine, the tyre module and so on. */
+function roles() { return (S.status && S.status.roles) || { engines: [] }; }
+function isTpms(m) { return !!m && m.id === roles().tpms; }
+function isOilEngine(m) { const r = roles(); return !!m && !!r.oil_group && r.engines[0] === m.id; }
+function describe(m) {
+  const r = roles(), e = r.engines.indexOf(m.id);
+  if (m.id === r.tpms) return ["Tyre pressure", "Listens to the four wheel sensors and warns when a tyre loses pressure. After fitting other wheels it has to learn their sensors."];
+  if (e === 0) return [r.engines.length > 1 ? "Engine bank 1" : "Engine", r.engines.length > 1 ? "Runs the engine (one of two engine computers). Look here when the engine light is on." : "Runs the engine. Look here when the engine light is on."];
+  if (e > 0) return [`Engine bank ${e + 1}`, "The second engine computer, for the other cylinder bank."];
+  if (m.id === r.gateway) return ["Gateway", "Connects the car's networks. This tool reaches every other module through it."];
+  if (m.id === r.cluster) return ["Instruments", "The dashboard display in front of the driver."];
+  return KNOWN[m.id] || null;
+}
+
 const CODES = { "01521": "Tyre pressure sensor", "02214": "Tyre pressure warning" };
 const TPMS_CODING = { "0422426": "Target 2.4 bar front · 2.6 bar rear (433 MHz sensors, rest-of-world)" };
 const SENSOR = /(\d\.\d{3}\.\d{3}\.\d{3})/;
@@ -202,7 +309,7 @@ function groupOf(n) { return ((S.detail && S.detail.groups) || []).find((g) => g
 
 function renderTyres(m) {
   const box = $("tyres");
-  box.hidden = !m || m.id !== "29";
+  box.hidden = !isTpms(m);
   if (box.hidden) return;
   const slots = [3, 6, 9, 12].map((n, i) => {
     const g = groupOf(n), id = g && (String(g.text).match(SENSOR) || [])[1];
@@ -241,7 +348,7 @@ function findingItem(f) {
 
 function renderOil(m) {
   const box = $("oil"), oil = (S.detail && S.detail.oil) || [];
-  box.hidden = !m || m.id !== "01";
+  box.hidden = !isOilEngine(m);
   if (box.hidden) return;
   const last = oil[oil.length - 1];
   $("oil-mm").textContent = last ? `${last.mm.toFixed(1)} mm` : "Not read yet";
@@ -276,7 +383,7 @@ function renderFindings(rows) {
 
 function renderSide() {
   const m = S.modules.find((x) => x.id === S.selected);
-  const known = m && KNOWN[m.id];
+  const known = m && describe(m);
   $("mp-id").textContent = m ? m.id : "--";
   $("mp-name").textContent = m ? (known ? known[0] : (m.name || `Module ${m.id}`)) : "Select a module";
   $("mp-sub").textContent = m ? [known && m.name ? `reports itself as “${m.name}”` : null, `last answered ${ago(m.seen)}`].filter(Boolean).join(" · ") : "Pick a row on the board.";
@@ -301,11 +408,11 @@ function renderSide() {
   $("mp-hist").textContent = hist.length ? hist.join(" · ") + ". If codes come back, the problem is still there." : "";
   $("mp-hist").hidden = !hist.length;
 
-  $("refresh-sub").textContent = m && m.id === "29" ? "Reads fault codes, the learned sensors and the last pressure heard."
-    : m && m.id === "01" ? "Reads identity, fault codes and the oil level. Engine running." : "Reads identity and fault codes.";
+  $("refresh-sub").textContent = isTpms(m) ? "Reads fault codes, the learned sensors and the last pressure heard."
+    : isOilEngine(m) ? "Reads identity, fault codes and the oil level. Engine running." : "Reads identity and fault codes.";
 
   /* repair actions */
-  const is29 = m && m.id === "29";
+  const is29 = isTpms(m);
   $("steps").hidden = !is29;
   $("w-recode").hidden = !(m && m.coding);
   $("w-coding").textContent = m && m.coding ? m.coding : "";
@@ -371,6 +478,10 @@ function renderJob() {
 }
 
 function bind() {
+  $("btn-setup-start").addEventListener("click", () => run("setup", {}, "first-run setup"));
+  $("btn-setup-skip").addEventListener("click", () => { store(SKIP_KEY, true); S.setupView = false; renderSetup(); });
+  $("btn-setup-open").addEventListener("click", async () => { store(SKIP_KEY, null); S.setupView = false; await poll(); await refreshData(); window.scrollTo(0, 0); });
+  $("btn-setup").addEventListener("click", () => { S.setupView = true; renderSetup(); window.scrollTo(0, 0); });
   $("btn-check").addEventListener("click", () => run("check", {}, "check adapter and gateway"));
   $("btn-scan").addEventListener("click", () => run("scan", {}, "scan all modules"));
   document.querySelector('[data-act="refresh"]').addEventListener("click", () => run("refresh", { id: S.selected }, `read module ${S.selected}`));

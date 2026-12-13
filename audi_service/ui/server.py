@@ -21,7 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .. import store
+from .. import config, store
+from ..kwp import ident_fallback
 
 STATIC = Path(__file__).with_name("static")
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -31,22 +32,32 @@ CODING = re.compile(r"^\d{7}$")
 
 
 # -- actions ------------------------------------------------------------------
+def settings() -> dict[str, str]:
+    """Current .env values, re-read on every call so a finished setup shows up without a restart."""
+    return {**{k: v for k, v in os.environ.items() if k.startswith("AUDI_SERVICE_")}, **config.load(config.ENV_PATH)}
+
+
 def build_commands(action: str, mid: str | None = None, groups: list[int] | None = None,
-                   expect: str | None = None) -> tuple[list[list[str]], str | None]:
+                   expect: str | None = None, roles: dict | None = None) -> tuple[list[list[str]], str | None]:
     """Map a UI action to CLI argument lists and the stdin confirmation word it needs.
     Raises ValueError for anything the page is not allowed to ask for."""
+    roles = config.roles(settings()) if roles is None else roles
     if action == "check":
-        return [["info"], ["vag-info", "1F"]], None
+        return [["info"]] + ([["vag-info", roles["gateway"]]] if roles.get("gateway") else []), None
     if action == "scan":
         return [["vag-scan"]], None
+    if action == "setup":  # read-only discovery; writes only the local .env
+        return [["init", "--json"]], None
     if mid is None or not HEX_ID.match(mid):
         raise ValueError("module id must be two hex digits")
     mid = mid.upper()
     if action == "refresh":
-        if mid == "29":  # fault codes, the four stored sensor IDs, spare slot, sensor heard now
+        if mid == roles.get("tpms"):  # fault codes, the four stored sensor IDs, spare slot, sensor heard now
             return [["vag-dtc", mid], ["vag-blocks", mid, "3", "6", "9", "12", "15", "16"]], None
-        if mid == "01":  # identity, fault codes, oil level (009) with coolant (004) and idle (011)
-            return [["vag-info", mid], ["vag-dtc", mid], ["vag-blocks", mid, "4", "9", "11"]], None
+        if mid in roles.get("engines", []) and roles.get("oil_group"):
+            # identity, fault codes, oil level with coolant (004) and idle (011) for context
+            return [["vag-info", mid], ["vag-dtc", mid],
+                    ["vag-blocks", mid, "4", str(roles["oil_group"]), "11"]], None
         return [["vag-info", mid], ["vag-dtc", mid]], None
     if action == "ident":
         return [["vag-info", mid]], None
@@ -156,10 +167,23 @@ def mask_vin(vin: str | None) -> str | None:
     return vin[:6] + "…" + vin[-3:] if vin and len(vin) == 17 else vin
 
 
+def mask(value: str | None, keep: int = 3) -> str | None:
+    return value[:keep] + "…" + value[-3:] if value and len(value) > keep + 4 else value
+
+
+def setup_state(env: dict[str, str]) -> dict:
+    return {"done": bool(env.get("AUDI_SERVICE_SETUP_DONE")), "date": env.get("AUDI_SERVICE_SETUP_DONE") or None,
+            "port": env.get("AUDI_SERVICE_PORT") or None,
+            "adapter_serial": mask(env.get("AUDI_SERVICE_ADAPTER_SERIAL")),
+            "vin": mask_vin(env.get("AUDI_SERVICE_VIN"))}
+
+
 def status(db: str, jobs: Jobs) -> dict:
     job = jobs.snapshot()
+    env = settings()
     out: dict = {"now": store.now(), "port": port_state(bool(job and job["state"] == "running")),
-                 "job": job, "vehicle": None, "adapter": None, "battery": None, "car": None}
+                 "job": job, "vehicle": None, "adapter": None, "battery": None, "car": None,
+                 "setup": setup_state(env), "roles": config.roles(env)}
     if not Path(db).exists():
         return out
     with _ro(db) as c:
@@ -170,7 +194,7 @@ def status(db: str, jobs: Jobs) -> dict:
         a = c.execute("SELECT device, chip, serial, last_seen FROM adapter WHERE serial != 'unknown' "
                       "ORDER BY last_seen DESC LIMIT 1").fetchone()
         if a:
-            out["adapter"] = dict(a)
+            out["adapter"] = {**dict(a), "serial": mask(a["serial"])}
         since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
         volts = c.execute("SELECT ts, value_num FROM reading WHERE key = 'adapter:voltage' AND value_num > 0 "
                           "ORDER BY ts DESC LIMIT 1").fetchone()
@@ -190,19 +214,6 @@ def status(db: str, jobs: Jobs) -> dict:
                       "last_module_reply": last_ok["ts"] if last_ok else None,
                       "last_session": dict(last_session) if last_session else None}
     return out
-
-
-def _text(b: bytes) -> str:
-    return " ".join("".join(chr(c) if 32 <= c < 127 else " " for c in b).replace("__", " ").split())
-
-
-def ident_fallback(raw_hex: str) -> tuple[str | None, str | None, str | None]:
-    """Part, SW and component for identities whose coding-type byte is not 03 (long coding
-    modules such as the gateway and engine ECUs share the same 12/4/../26 offsets)."""
-    r = bytes.fromhex(raw_hex)
-    if len(r) < 16:
-        return None, None, _text(r) or None
-    return _text(r[0:12]) or None, _text(r[12:16]) or None, (_text(r[26:]) if len(r) > 26 else None) or None
 
 
 def modules(db: str) -> list[dict]:
@@ -262,7 +273,6 @@ def group_text(value: str | None) -> str | None:
     return " ".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[3:]).split()) or value
 
 
-TOPIC_MODULE = {"tpms": "29", "oil": "01"}  # findings topics that belong to one module
 
 
 def _groups(c: sqlite3.Connection, module_id: int) -> list[dict]:
@@ -292,14 +302,15 @@ def _groups(c: sqlite3.Connection, module_id: int) -> list[dict]:
     return [{"group": g, **out[g]} for g in sorted(out)]
 
 
-def _oil(c: sqlite3.Connection, module_id: int) -> list[dict]:
-    """Engine group 009 field 1 (likely oil level, mm) with field 2 and coolant from the same read."""
+def _oil(c: sqlite3.Connection, module_id: int, group: int = 9) -> list[dict]:
+    """Engine oil-level group field 1 (likely mm) with field 2 and coolant from the same read."""
     rows = []
     for r in c.execute(
-            "SELECT ts, session_id, value_num FROM reading WHERE module_id = ? AND key = 'kwp:block:009:1' "
-            "AND value_num IS NOT NULL ORDER BY ts", (module_id,)):
-        f2 = c.execute("SELECT value_num FROM reading WHERE module_id = ? AND key = 'kwp:block:009:2' "
-                       "AND substr(ts, 1, 19) = substr(?, 1, 19)", (module_id, r["ts"])).fetchone()
+            "SELECT ts, session_id, value_num FROM reading WHERE module_id = ? AND key = ? "
+            "AND value_num IS NOT NULL ORDER BY ts", (module_id, f"kwp:block:{group:03d}:1")):
+        f2 = c.execute("SELECT value_num FROM reading WHERE module_id = ? AND key = ? "
+                       "AND substr(ts, 1, 19) = substr(?, 1, 19)",
+                       (module_id, f"kwp:block:{group:03d}:2", r["ts"])).fetchone()
         cool = c.execute("SELECT value_num FROM reading WHERE module_id = ? AND session_id = ? AND unit = '°C' "
                          "AND key IN ('kwp:block:004:3', 'kwp:block:011:2') ORDER BY abs(julianday(ts) - julianday(?)) "
                          "LIMIT 1", (module_id, r["session_id"], r["ts"])).fetchone()
@@ -318,8 +329,9 @@ def findings(db: str, topic: str | None = None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def module_detail(db: str, mid: str) -> dict:
+def module_detail(db: str, mid: str, roles: dict | None = None) -> dict:
     mid = mid.upper()
+    roles = config.roles(settings()) if roles is None else roles
     with _ro(db) as c:
         m = c.execute("SELECT id FROM module WHERE locator = ?", (f"tp20:{mid}",)).fetchone()
         if not m:
@@ -328,9 +340,9 @@ def module_detail(db: str, mid: str) -> dict:
             "SELECT ts, kind, description, before, after, result FROM action WHERE module_id = ? "
             "ORDER BY ts DESC LIMIT 5", (m["id"],))]
         out = {"groups": _groups(c, m["id"]), "actions": acts}
-        if mid == "01":
-            out["oil"] = _oil(c, m["id"])
-    topics = [t for t, x in TOPIC_MODULE.items() if x == mid]
+        if mid in roles["engines"][:1] and roles["oil_group"]:
+            out["oil"] = _oil(c, m["id"], roles["oil_group"])
+    topics = (["tpms"] if mid == roles["tpms"] else []) + (["oil"] if mid in roles["engines"][:1] else [])
     out["findings"] = [f for t in topics for f in findings(db, t)]
     return out
 

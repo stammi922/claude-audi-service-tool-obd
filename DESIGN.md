@@ -260,6 +260,9 @@ Answers first, raw data last, in this order: the module's plain-language name (i
 ### Findings
 Below Recent sessions, every finding grouped by topic on white panels. Each is a `<details>` row: a condensed uppercase status word (Confirmed in green, Likely in steel, Open question on alert yellow) and the title; opening it shows the recorded evidence on a panel-grey block, max 75ch.
 
+### Setup (first run)
+Shown in place of the board until `.env` records a finished setup (or the visitor skips it); "Run setup again" under the Vehicle segment brings it back. One ink panel in two halves: left, the heading, what setup does (read-only, about ten minutes), a "Before you start" checklist that updates live from the port state, Start setup (primary yellow) and Skip for now (ghost); right, on a slightly lighter ink, the six steps setup runs. Each step has a 26px square mark: dashed steel while pending, yellow pulse while running, white with an ink check when done, yellow with an ink bar on a warning, red with a white cross on failure. Found values (port, voltage, masked VIN, module ids) are mono. Under the Modules step a yellow progress rule and split-flap chips fill in as modules answer; chips of recognised modules (engine, tyres, gateway, instruments) are named in yellow. A yellow rule above the result line closes the run with "Open the status page".
+
 ### Write Lane
 The only fenced zone: a `<details>` closed by default, 3px deep red border around a pale red wash, lock icon summary "Repair actions". Each write states its effect in one sentence before its button (what it resets, what to do afterwards). Module 29 adds the four-step wheel-change procedure. Re-send coding always runs a dry run first, then reveals the typed confirmation; Clear fault codes shows "nothing to clear" and no form when none are stored.
 
