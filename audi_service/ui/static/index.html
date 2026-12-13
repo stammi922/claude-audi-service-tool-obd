@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>audi-service status</title>
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230B0D10'/%3E%3Cpath d='M3 4h10M3 8h10M3 12h6' stroke='%23FFD400' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 5h4M10 5h11M3 12h4M10 12h11M3 19h4M10 19h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><svg class="ico"><use href="#i-board"/></svg><span>audi-service</span></div>
+  <span class="top-veh" id="top-veh">—</span>
+  <span class="top-clock"><span id="poll-state" class="poll" title="The page server answers">page live</span> <time id="clock">--:--:--</time></span>
+</header>
+
+<section class="pass" aria-label="Adapter, battery and car">
+  <div class="seg seg-veh">
+    <span class="lbl">Vehicle</span>
+    <span class="val" id="veh-model">—</span>
+    <span class="sub" id="veh-sub">—</span>
+  </div>
+  <div class="seg" id="seg-adapter">
+    <span class="lbl">Adapter</span>
+    <span class="val" id="ad-state">—</span>
+    <span class="sub" id="ad-sub">—</span>
+  </div>
+  <div class="seg" id="seg-batt">
+    <span class="lbl" id="batt-lbl">Battery</span>
+    <span class="val big" id="batt">—</span>
+    <svg class="trace" id="batt-trace" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
+    <span class="sub" id="batt-sub">—</span>
+  </div>
+  <div class="seg" id="seg-car">
+    <span class="lbl">Car</span>
+    <span class="val" id="car-state">—</span>
+    <span class="sub" id="car-sub">—</span>
+  </div>
+  <div class="seg seg-act">
+    <button class="btn btn-pri" id="btn-check" type="button"><svg class="ico"><use href="#i-refresh"/></svg>Check now</button>
+    <span class="sub" id="check-sub">reads adapter and gateway 1F</span>
+  </div>
+</section>
+
+<main class="grid">
+  <section class="board" aria-labelledby="board-h">
+    <div class="board-head">
+      <h1 id="board-h">Modules</h1>
+      <span class="board-meta" id="board-meta">—</span>
+      <button class="btn btn-ghost" id="btn-scan" type="button">Scan all modules</button>
+    </div>
+    <div class="cols" aria-hidden="true">
+      <span>ID</span><span>Module</span><span class="c-part">Part</span><span class="c-cod">Coding</span><span class="c-flt">Faults</span><span class="c-read">Faults read</span><span>Status</span>
+    </div>
+    <ol class="rows" id="rows" aria-label="Modules ranked by attention"></ol>
+    <p class="empty" id="rows-empty" hidden>No modules in the history yet. Plug in the adapter and run <b>Scan all modules</b>.</p>
+  </section>
+
+  <aside class="side" aria-label="Selected module">
+    <div class="mpass" id="mpass">
+      <div class="mp-head">
+        <span class="mp-id" id="mp-id">--</span>
+        <div><h2 id="mp-name">Select a module</h2><span class="sub" id="mp-sub">Pick a row on the board.</span></div>
+      </div>
+      <dl class="mp-fields" id="mp-fields"></dl>
+      <div class="mp-block">
+        <h3>Fault codes</h3>
+        <ul class="faults" id="mp-faults"><li class="muted">—</li></ul>
+      </div>
+      <div class="mp-block">
+        <h3>Measuring groups <span class="muted" id="mp-groups-ts"></span></h3>
+        <ul class="groups" id="mp-groups"><li class="muted">—</li></ul>
+      </div>
+      <p class="why" hidden></p>
+      <div class="mp-actions">
+        <button class="btn btn-ghost" data-act="ident" type="button">Read identity</button>
+        <button class="btn btn-ghost" data-act="dtc" type="button">Read fault codes</button>
+        <form class="grp-form" id="grp-form">
+          <label for="grp-in">Groups</label>
+          <input id="grp-in" inputmode="numeric" autocomplete="off" spellcheck="false" value="1">
+          <button class="btn btn-ghost" type="submit">Read</button>
+        </form>
+      </div>
+      <section class="lane" id="lane" aria-labelledby="lane-h">
+        <h3 id="lane-h"><svg class="ico"><use href="#i-lock"/></svg>Writes to this module</h3>
+        <p class="why" hidden></p>
+        <p class="lane-note">Each needs ≥ 12.0 V, a typed confirmation, and is read back and logged.</p>
+        <div class="w" id="w-recode">
+          <div class="w-row"><span class="w-name">Re-send own coding</span><span class="w-val" id="w-coding">—</span></div>
+          <button class="btn btn-warn" data-act="recode-dry" type="button">Dry run</button>
+          <form class="confirm" id="f-recode" hidden>
+            <label for="c-recode">Type <b id="c-recode-word"></b> to send</label>
+            <input id="c-recode" autocomplete="off" spellcheck="false">
+            <button class="btn btn-danger" type="submit" disabled>Send coding</button>
+          </form>
+        </div>
+        <div class="w" id="w-clear">
+          <div class="w-row"><span class="w-name">Clear fault codes</span><span class="w-val" id="w-faults">—</span></div>
+          <form class="confirm" id="f-clear">
+            <label for="c-clear">Type <b id="c-clear-word"></b> to clear</label>
+            <input id="c-clear" autocomplete="off" spellcheck="false">
+            <button class="btn btn-danger" type="submit" disabled>Clear codes</button>
+          </form>
+        </div>
+      </section>
+    </div>
+    <section class="console" aria-labelledby="console-h">
+      <div class="console-head"><h2 id="console-h">Adapter output</h2><span id="job-state" class="job-state" role="status">idle</span></div>
+      <pre id="job-log" class="log empty-log">No action run from this page yet.</pre>
+    </section>
+  </aside>
+
+
+  <section class="history" aria-labelledby="hist-h">
+    <h2 id="hist-h">Recent sessions</h2>
+    <table>
+      <thead><tr><th>Time</th><th>Command</th><th class="c-n">Readings</th><th class="c-n">Writes</th><th>Result</th></tr></thead>
+      <tbody id="hist"></tbody>
+    </table>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

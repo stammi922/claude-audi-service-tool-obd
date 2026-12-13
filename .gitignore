@@ -10,3 +10,9 @@ data/
 docs/r8-422-manuals
 docs/photos/
 logs/*.trace
+# impeccable working files (sketches, captures, reference art, caches)
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/reference/
+.impeccable/questions/
+.impeccable/hook.cache.json

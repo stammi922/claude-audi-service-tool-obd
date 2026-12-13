@@ -358,6 +358,12 @@ def cmd_vag_clear(args) -> int:
     return 0 if result in ("ok", "none") else 1
 
 
+def cmd_ui(args) -> int:
+    from .ui.server import serve
+    serve(args.db, port=args.ui_port, open_browser=not args.no_open)
+    return 0
+
+
 def cmd_raw(args) -> int:
     a = _open(args)
     try:
@@ -500,6 +506,10 @@ def main(argv=None) -> int:
     vc = sub.add_parser("vag-clear", help="clear one module's fault codes (asks first)")
     vc.add_argument("id", type=_hex, help="TP 2.0 logical id, hex")
     vc.set_defaults(fn=cmd_vag_clear)
+    ui = sub.add_parser("ui", help="local status page in the browser")
+    ui.add_argument("--port", dest="ui_port", type=int, default=8742)
+    ui.add_argument("--no-open", action="store_true", help="do not open the browser")
+    ui.set_defaults(fn=cmd_ui)
     r = sub.add_parser("raw", help="send raw AT/ST/hex commands")
     r.add_argument("commands", nargs="+")
     r.add_argument("-t", "--timeout", type=float, default=3.0)

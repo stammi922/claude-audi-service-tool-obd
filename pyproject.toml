@@ -9,4 +9,6 @@ audi-service = "audi_service.cli:main"
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 [tool.setuptools]
-packages = ["audi_service"]
+packages = ["audi_service", "audi_service.ui"]
+[tool.setuptools.package-data]
+"audi_service.ui" = ["static/*", "static/fonts/*"]

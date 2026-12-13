@@ -1,0 +1,551 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T14:37:53.820075+00:00",
+  "title": "Design System: audi-service",
+  "extensions": {
+    "colorMeta": {
+      "ink-board": {
+        "role": "neutral",
+        "displayName": "Ink Board",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252628",
+          "#434548",
+          "#64666A",
+          "#87898D",
+          "#ACAEB1",
+          "#D0D1D3",
+          "#EEEEF0"
+        ]
+      },
+      "slate-row": {
+        "role": "neutral",
+        "displayName": "Slate Row",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#24272A",
+          "#41454A",
+          "#61676D",
+          "#848A90",
+          "#AAAEB3",
+          "#CED1D5",
+          "#EDEFF1"
+        ]
+      },
+      "slate-selected": {
+        "role": "neutral",
+        "displayName": "Slate Selected",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#24272B",
+          "#41454C",
+          "#60676F",
+          "#838A92",
+          "#A9AEB5",
+          "#CED1D6",
+          "#ECEFF2"
+        ]
+      },
+      "steel": {
+        "role": "neutral",
+        "displayName": "Steel",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#24272A",
+          "#42454A",
+          "#61676D",
+          "#848A90",
+          "#AAAEB3",
+          "#CED1D5",
+          "#EDEFF1"
+        ]
+      },
+      "steel-light": {
+        "role": "neutral",
+        "displayName": "Steel Light",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242729",
+          "#42454A",
+          "#61676D",
+          "#858A8F",
+          "#AAAEB3",
+          "#CED1D4",
+          "#EDEFF1"
+        ]
+      },
+      "graphite-text": {
+        "role": "neutral",
+        "displayName": "Graphite Text",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#24272A",
+          "#41454A",
+          "#61676D",
+          "#848A90",
+          "#AAAEB3",
+          "#CED1D5",
+          "#EDEFF1"
+        ]
+      },
+      "label-grey": {
+        "role": "neutral",
+        "displayName": "Label Grey",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#24272A",
+          "#41454A",
+          "#61676D",
+          "#848A90",
+          "#AAAEB3",
+          "#CED1D5",
+          "#EDEFF1"
+        ]
+      },
+      "board-text": {
+        "role": "neutral",
+        "displayName": "Board Text",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#262627",
+          "#444546",
+          "#656667",
+          "#88898A",
+          "#ADAEAE",
+          "#D0D1D1",
+          "#EEEEEF"
+        ]
+      },
+      "panel-grey": {
+        "role": "neutral",
+        "displayName": "Panel Grey",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#262627",
+          "#444547",
+          "#656668",
+          "#88898B",
+          "#ADAEB0",
+          "#D0D1D2",
+          "#EEEEEF"
+        ]
+      },
+      "panel-rule": {
+        "role": "neutral",
+        "displayName": "Panel Rule",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252628",
+          "#434547",
+          "#646669",
+          "#87898C",
+          "#ACAEB0",
+          "#D0D1D3",
+          "#EEEEF0"
+        ]
+      },
+      "perforation": {
+        "role": "neutral",
+        "displayName": "Perforation",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#252729",
+          "#424549",
+          "#62666B",
+          "#858A8E",
+          "#ABAEB2",
+          "#CFD1D4",
+          "#EDEEF0"
+        ]
+      },
+      "pass-white": {
+        "role": "neutral",
+        "displayName": "Pass White",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#AEAEAE",
+          "#D1D1D1",
+          "#EEEEEE"
+        ]
+      },
+      "alert-yellow": {
+        "role": "primary",
+        "displayName": "Alert Yellow",
+        "tonalRamp": [
+          "#120A00",
+          "#352400",
+          "#5C4100",
+          "#866000",
+          "#A88500",
+          "#C6AD51",
+          "#E2D196",
+          "#F9EFCA"
+        ]
+      },
+      "alert-yellow-hover": {
+        "role": "primary",
+        "displayName": "Alert Yellow Hover",
+        "tonalRamp": [
+          "#100B00",
+          "#312500",
+          "#564300",
+          "#7E6400",
+          "#A18800",
+          "#C0AE5E",
+          "#DDD29C",
+          "#F6EFCE"
+        ]
+      },
+      "changed-row": {
+        "role": "primary",
+        "displayName": "Changed Row Umber",
+        "tonalRamp": [
+          "#0C0B05",
+          "#292717",
+          "#49462D",
+          "#6B6845",
+          "#8E8B6A",
+          "#B1AF96",
+          "#D3D2C0",
+          "#F0EFE4"
+        ]
+      },
+      "signal-red": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "tonalRamp": [
+          "#1D0203",
+          "#4B0A0E",
+          "#7E171F",
+          "#B62631",
+          "#DB5858",
+          "#F28D89",
+          "#FFBCB7",
+          "#FFE1DE"
+        ]
+      },
+      "signal-red-deep": {
+        "role": "secondary",
+        "displayName": "Signal Red Deep",
+        "tonalRamp": [
+          "#1C0203",
+          "#490E0F",
+          "#7B1E1F",
+          "#B23032",
+          "#D65D59",
+          "#EE908A",
+          "#FFBEB8",
+          "#FFE3DE"
+        ]
+      },
+      "signal-red-press": {
+        "role": "secondary",
+        "displayName": "Signal Red Press",
+        "tonalRamp": [
+          "#1A0303",
+          "#461212",
+          "#762524",
+          "#AB3938",
+          "#CF635E",
+          "#E8948E",
+          "#FCC0BA",
+          "#FFE4E0"
+        ]
+      },
+      "lane-wash": {
+        "role": "secondary",
+        "displayName": "Lane Wash",
+        "tonalRamp": [
+          "#0C0B0B",
+          "#282626",
+          "#484444",
+          "#6B6464",
+          "#8D8787",
+          "#B1ADAD",
+          "#D3D0D0",
+          "#F0EEEE"
+        ]
+      },
+      "lane-rule": {
+        "role": "secondary",
+        "displayName": "Lane Rule",
+        "tonalRamp": [
+          "#0F090A",
+          "#2F2324",
+          "#533F41",
+          "#795E60",
+          "#9C8183",
+          "#BDA8A9",
+          "#DCCDCE",
+          "#F5ECEC"
+        ]
+      },
+      "lane-text": {
+        "role": "secondary",
+        "displayName": "Lane Text",
+        "tonalRamp": [
+          "#120808",
+          "#361F20",
+          "#5D3A3A",
+          "#885757",
+          "#AB7B7B",
+          "#C9A3A3",
+          "#E5C9C9",
+          "#FBEAE9"
+        ]
+      },
+      "ok-green-on-ink": {
+        "role": "neutral",
+        "displayName": "OK Green on Ink",
+        "tonalRamp": [
+          "#080D06",
+          "#212A1B",
+          "#3C4A33",
+          "#596D4D",
+          "#7D9071",
+          "#A4B49B",
+          "#CAD5C4",
+          "#EAF1E6"
+        ]
+      },
+      "ok-green-on-white": {
+        "role": "neutral",
+        "displayName": "OK Green on White",
+        "tonalRamp": [
+          "#050E04",
+          "#192C13",
+          "#2F4E27",
+          "#47733C",
+          "#6D9662",
+          "#99B991",
+          "#C2D9BC",
+          "#E5F4E1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display-id": {
+        "displayName": "Display ID",
+        "purpose": "Selected module address in its pass."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Battery voltage."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Pass values and split-flap digits (22px)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Board title and section heads, uppercase tracked."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Module names in board rows."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose, notes, banners."
+      },
+      "data-row": {
+        "displayName": "Data Row",
+        "purpose": "Part numbers, coding, fault codes, history, log."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Segment labels, column heads, field terms."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pass-lift",
+        "value": "0 1px 2px rgb(11 13 16 / .08), 0 8px 24px -12px rgb(11 13 16 / .25)",
+        "purpose": "Top pass and module pass only: paper on the panel."
+      },
+      {
+        "name": "toast",
+        "value": "0 10px 30px -10px rgb(0 0 0 / .5)",
+        "purpose": "Transient toast."
+      },
+      {
+        "name": "row-selected",
+        "value": "inset 0 0 0 2px #6B7178",
+        "purpose": "Selected board row ring."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-board",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "The one easing for all board motion."
+      },
+      {
+        "name": "rerank-flip",
+        "value": "280ms",
+        "purpose": "FLIP slide of a reranked row from its old position; off under reduced motion."
+      },
+      {
+        "name": "flap",
+        "value": "320ms rotateX 0-88deg-0",
+        "purpose": "One flap of the ID tiles when a row's state changes."
+      },
+      {
+        "name": "blink",
+        "value": "steps(2), 1-1.2s",
+        "purpose": "Running job chip and busy button label."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all animation and transition none",
+        "purpose": "prefers-reduced-motion: reduce disables every animation; yellow hold remains."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "board-compact",
+        "value": "780px (container)"
+      },
+      {
+        "name": "board-narrow",
+        "value": "640px (container)"
+      },
+      {
+        "name": "stack",
+        "value": "1180px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single primary action (CHECK NOW).",
+      "html": "<button class=\"ds-btn ds-btn-pri\">Check now</button>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:2px solid currentColor;background:transparent;font:700 15px var(--cond);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:0;transition:background-color .15s,color .15s,transform .1s;}.ds-btn:active:not(:disabled){transform:translateY(1px);}.ds-btn:focus-visible{outline:3px solid var(--alert);outline-offset:2px;}.ds-btn-pri{background:var(--alert);border-color:var(--alert);color:var(--ink);}.ds-btn-pri:hover{background:#FFE14D;}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Read actions on the pass and the board.",
+      "html": "<button class=\"ds-btn ds-btn-ghost\">Read fault codes</button>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:2px solid currentColor;background:transparent;font:700 15px var(--cond);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:0;transition:background-color .15s,color .15s,transform .1s;}.ds-btn:active:not(:disabled){transform:translateY(1px);}.ds-btn:focus-visible{outline:3px solid var(--alert);outline-offset:2px;}.ds-btn-ghost{color:var(--ink);background:#fff;}.ds-btn-ghost:hover{background:var(--panel);}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Write submit inside the lane; enabled only after the typed word matches.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Send coding</button>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:2px solid currentColor;background:transparent;font:700 15px var(--cond);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:0;transition:background-color .15s,color .15s,transform .1s;}.ds-btn:active:not(:disabled){transform:translateY(1px);}.ds-btn:focus-visible{outline:3px solid var(--alert);outline-offset:2px;}.ds-btn-danger{background:var(--signal-dk);border-color:var(--signal-dk);color:#fff;}.ds-btn-danger:hover{background:#9A1B22;}"
+    },
+    {
+      "name": "Disabled Button",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Solid panel fill with dashed steel border; never faded.",
+      "html": "<button class=\"ds-btn ds-btn-off\" disabled>Clear codes</button>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:2px solid currentColor;background:transparent;font:700 15px var(--cond);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:0;transition:background-color .15s,color .15s,transform .1s;}.ds-btn:active:not(:disabled){transform:translateY(1px);}.ds-btn:focus-visible{outline:3px solid var(--alert);outline-offset:2px;}.ds-btn-off{cursor:not-allowed;background:var(--panel-2);border:2px dashed var(--steel);color:#4A5057;}"
+    },
+    {
+      "name": "Confirm Input",
+      "kind": "input",
+      "refersTo": "input-confirm",
+      "description": "Typed-confirmation field in the write lane.",
+      "html": "<input class=\"ds-input\" placeholder=\"CLEAR\">",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-input{min-height:44px;width:160px;padding:0 10px;border:2px solid var(--signal-dk);border-radius:0;background:#fff;font:500 16px var(--mono);caret-color:var(--signal-dk);}.ds-input:focus-visible{outline:3px solid var(--alert);outline-offset:2px;}"
+    },
+    {
+      "name": "Status Chips",
+      "kind": "chip",
+      "refersTo": "board-row",
+      "description": "Row status words on the ink board.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-st\" style=\"color:#CFE8C0\">OK</span><span class=\"ds-st\" style=\"color:#9AA0A7\">Unread</span><span class=\"ds-st ds-f\">Faults</span><span class=\"ds-st ds-c\">Changed</span><button class=\"ds-ack\">Ack</button></div>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-chips{display:flex;gap:10px;align-items:center;background:var(--ink);padding:12px;}.ds-st{font:700 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;}.ds-f{background:var(--signal);color:#fff;}.ds-c{background:var(--alert);color:var(--ink);}.ds-ack{font:700 12px var(--cond);letter-spacing:.12em;padding:2px 6px;border:1.5px solid var(--alert);background:none;color:var(--alert);text-transform:uppercase;cursor:pointer;}.ds-ack:hover{background:var(--alert);color:var(--ink);}"
+    },
+    {
+      "name": "Split-flap Board Row",
+      "kind": "custom",
+      "refersTo": "board-row-changed",
+      "description": "A changed module row: flap ID tiles, umber ground, yellow until acknowledged.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-flap\"><b>2</b><b>9</b></span><span class=\"ds-name\">Left light</span><span class=\"ds-mono\">420 941 029</span><span class=\"ds-st\">Changed</span></div>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-row{display:grid;grid-template-columns:76px 1fr 1fr 110px;gap:12px;align-items:center;min-height:52px;padding:6px 10px;background:#2A2600;color:#F1F2F3;}.ds-row:hover{background:#2A2600;}.ds-flap{display:inline-flex;gap:3px;}.ds-flap b{display:inline-grid;place-items:center;width:26px;height:34px;background:var(--slate);font:700 22px var(--mono);color:var(--alert);position:relative;}.ds-flap b::after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:var(--ink);}.ds-name{font:600 17px var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--alert);}.ds-mono{font:500 15px var(--mono);color:#D7DADE;}.ds-st{font:700 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;background:var(--alert);color:var(--ink);justify-self:start;}"
+    },
+    {
+      "name": "Boarding Pass Segments",
+      "kind": "card",
+      "refersTo": "board-row",
+      "description": "White pass split by dashed perforations with punched notches; stale value in steel.",
+      "html": "<div class=\"ds-pass\"><div class=\"ds-seg\"><span class=\"ds-lbl\">Adapter</span><span class=\"ds-val\">READY</span></div><div class=\"ds-seg\"><span class=\"ds-lbl\">Battery · last known</span><span class=\"ds-val ds-stale\">12.41 V</span></div></div>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-pass{display:grid;grid-template-columns:1fr 1fr;background:#fff;margin:10px;box-shadow:0 1px 2px rgb(11 13 16/.08),0 8px 24px -12px rgb(11 13 16/.25);}.ds-seg{padding:16px 22px 18px;display:flex;flex-direction:column;gap:2px;position:relative;}.ds-seg+.ds-seg{border-left:2px dashed #B7BCC2;}.ds-seg+.ds-seg::before,.ds-seg+.ds-seg::after{content:'';position:absolute;left:-8px;width:14px;height:14px;border-radius:50%;background:var(--panel);}.ds-seg+.ds-seg::before{top:-7px;}.ds-seg+.ds-seg::after{bottom:-7px;}.ds-lbl{font:600 12px var(--cond);letter-spacing:.16em;text-transform:uppercase;color:#5E646B;}.ds-val{font:700 24px/1.2 var(--mono);}.ds-stale{color:var(--steel);}"
+    },
+    {
+      "name": "Write Lane",
+      "kind": "custom",
+      "refersTo": "write-lane",
+      "description": "The only fenced zone; holds every write.",
+      "html": "<section class=\"ds-lane\"><h3>Writes to this module</h3><p class=\"ds-why\">Plug in the adapter to read or write.</p><p class=\"ds-note\">Each needs a typed confirmation and is read back and logged.</p></section>",
+      "css": ":host{--ink:#0B0D10;--slate:#1C2127;--slate-2:#262C34;--steel:#6B7178;--steel-lt:#9AA0A7;--panel:#E6E8EB;--panel-2:#D5D8DC;--alert:#FFD400;--signal:#E5484D;--signal-dk:#B4232A;--cond:'Roboto Condensed','Arial Narrow',sans-serif;--mono:'Roboto Mono',ui-monospace,monospace;}.ds-lane{margin:12px;padding:16px 16px 6px;border:3px solid var(--signal-dk);background:#FFF7F7;font-family:var(--cond);}.ds-lane h3{margin:0;font:700 14px var(--cond);letter-spacing:.14em;text-transform:uppercase;color:var(--signal-dk);}.ds-why{margin:10px 0;padding:8px 10px;background:var(--alert);color:var(--ink);font:600 15px var(--cond);}.ds-note{font-size:14px;color:#5A2A2C;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Gate Board",
+    "overview": "The car's state reads like an airport departure board beside a boarding pass. Panel-grey ground carries two materials: a white boarding pass, cut into segments by dashed perforations with punched notches, and a black ink board whose rows are the car's modules, ranked by what needs attention. Everything is square-cornered, uppercase-labelled and tabular. Density is high but legible from a laptop on the passenger seat.\n\nColour is signal, not decoration. The ground is neutral grey, white and ink. Alert yellow appears only where something changed or needs the owner's attention. Signal red appears only where a fault is stored, something failed, or a write could change the car. When neither is on screen, the page is calm, and that calm means the car is fine.\n\nMotion carries identity: a module that changes state slides to its new rank in one 280 ms ease-out move, its ID tiles flap once, and it stays lit yellow until acknowledged. With reduced motion, nothing moves; the yellow still holds.",
+    "keyCharacteristics": [
+      "Boarding pass segments split by 2px dashed perforations with half-circle notches.",
+      "Ink departure board with split-flap ID tiles and ranked rows.",
+      "Condensed uppercase tracked labels; mono only for data.",
+      "Yellow means \"look here\"; red means \"fault, failure, or write\".",
+      "Zero radius everywhere except the perforation notches."
+    ],
+    "rules": [
+      {
+        "name": "The Yellow Means Look Rule",
+        "section": "colors",
+        "body": "Alert yellow marks only \"changed, not yet acknowledged\", \"needs attention\" (low voltage, adapter busy or missing, failed car read, a module with faults) and the reason an action is blocked. Plus the single primary button and focus. It never decorates."
+      },
+      {
+        "name": "The Red Means Risk Rule",
+        "section": "colors",
+        "body": "Signal red marks only stored faults, the write lane, and things that failed. It never marks \"changed\" or \"attention\"; those are yellow."
+      },
+      {
+        "name": "The Last Known Rule",
+        "section": "colors",
+        "body": "A value the page could not refresh stays visible, set in steel, with its label suffixed \"· last known\". Never blank it, never colour it as a fault."
+      },
+      {
+        "name": "The Mono Is Data Rule",
+        "section": "typography",
+        "body": "Roboto Mono sets only data: values, codes, part numbers, coding, timestamps, commands, logs. Any sentence, empty state or explanation inside a mono slot switches to Roboto Condensed."
+      }
+    ],
+    "dos": [
+      "**Do** keep yellow for changed, needs-attention and blocked reasons, plus the single primary action and focus.",
+      "**Do** keep red for stored faults, the write lane and failed outcomes.",
+      "**Do** set stale values in steel with \"· last known\" on the label.",
+      "**Do** set data in Roboto Mono and every word or sentence in Roboto Condensed.",
+      "**Do** split pass segments with 2px dashed perforations and notches.",
+      "**Do** render disabled buttons as solid panel fill with a dashed steel border.",
+      "**Do** move reranked rows with one 280ms ease-out slide and turn all motion off under reduced motion."
+    ],
+    "donts": [
+      "**Don't** use KPI card grids; module state lives in ranked board rows.",
+      "**Don't** round corners.",
+      "**Don't** fade disabled controls with opacity.",
+      "**Don't** use yellow or red as decoration, section colour or brand colour.",
+      "**Don't** put a write control outside the fenced lane.",
+      "**Don't** blank a value the page could not refresh."
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-13T14:32:07.815Z",
+        "reason": "agent decision: direction contract (.impeccable/surfaces/audi-service-ui-static-index-html.md) pins Roboto Condensed + Roboto Mono to match the chosen gate-board world's condensed labels and tabular mono data"
+      }
+    ]
+  }
+}
