@@ -180,11 +180,11 @@ async function select(id, userPick) {
 /* What each module is, in plain words. Names are what the modules report about themselves;
    purposes only for modules this project has worked with. */
 const KNOWN = {
-  "01": ["Engine control, bank 1", "Runs the V8 (one of two engine computers). Look here when the engine light is on."],
-  "15": ["Engine control, bank 2", "The second engine computer for the other cylinder bank."],
-  "07": ["Instrument cluster", "The dashboard display in front of the driver."],
+  "01": ["Engine bank 1", "Runs the V8 (one of two engine computers). Look here when the engine light is on."],
+  "15": ["Engine bank 2", "The second engine computer for the other cylinder bank."],
+  "07": ["Instruments", "The dashboard display in front of the driver."],
   "1F": ["Gateway", "Connects the car's networks. This tool reaches every other module through it."],
-  "29": ["Tyre pressure monitoring", "Listens to the four wheel sensors and warns when a tyre loses pressure. After fitting other wheels it has to learn their sensors."],
+  "29": ["Tyre pressure", "Listens to the four wheel sensors and warns when a tyre loses pressure. After fitting other wheels it has to learn their sensors."],
   "0C": ["Damping control", "Adjusts the shock absorbers (magnetic ride)."],
   "22": ["Door control", "Window, mirror and lock electronics in one door."],
   "23": ["Door control", "Window, mirror and lock electronics in the other door."],
@@ -227,6 +227,53 @@ function renderTyres(m) {
   $("t-target").textContent = TPMS_CODING[m.coding] || "";
 }
 
+const STATUS = { confirmed: ["Confirmed", "fs-ok"], hypothesis: ["Likely", "fs-likely"], open: ["Open question", "fs-open"] };
+const TOPICS = { tpms: "Tyre pressure", oil: "Oil level", adapter: "Adapter", protocol: "Protocol" };
+
+function findingItem(f) {
+  const li = el("li"), d = el("details"), s = el("summary");
+  const [word, cls] = STATUS[f.status] || [f.status, "fs-likely"];
+  s.append(el("span", "fs " + cls, word), el("span", "f-title", f.title));
+  d.append(s, el("p", "f-body", f.body || "No details recorded."));
+  li.append(d);
+  return li;
+}
+
+function renderOil(m) {
+  const box = $("oil"), oil = (S.detail && S.detail.oil) || [];
+  box.hidden = !m || m.id !== "01";
+  if (box.hidden) return;
+  const last = oil[oil.length - 1];
+  $("oil-mm").textContent = last ? `${last.mm.toFixed(1)} mm` : "Not read yet";
+  $("oil-sub").textContent = last ? `${ago(last.ts)} · engine idling${last.coolant != null ? `, coolant ${last.coolant.toFixed(0)} °C` : ""}` : "Press Read now with the engine running.";
+  const tb = $("oil-log").tBodies[0]; tb.replaceChildren();
+  [...oil].reverse().slice(0, 6).forEach((o) => {
+    const tr = el("tr"); tr.append(el("td", null, hhmm(o.ts)), el("td", null, `${o.mm.toFixed(1)} mm`), el("td", null, o.coolant != null ? `${o.coolant.toFixed(0)} °C` : "—")); tb.append(tr);
+  });
+  $("oil-log").hidden = oil.length < 2;
+}
+
+function renderKnown(m) {
+  const fs = (S.detail && m && S.detail.findings) || [];
+  $("known").hidden = !fs.length;
+  $("known-n").textContent = fs.length ? `${fs.length} ${fs.length === 1 ? "finding" : "findings"}` : "";
+  $("known-list").replaceChildren(...fs.map(findingItem));
+}
+
+function renderFindings(rows) {
+  const wrap = $("find-groups"); wrap.replaceChildren();
+  $("find-n").textContent = rows.length ? `· ${rows.length}` : "";
+  const by = {};
+  rows.forEach((f) => (by[f.topic] = by[f.topic] || []).push(f));
+  Object.keys(by).sort((a, b) => by[b].length - by[a].length).forEach((t) => {
+    const sec = el("section", "fgroup");
+    sec.append(el("h3", null, `${TOPICS[t] || t} · ${by[t].length}`));
+    const ul = el("ul", "flist"); ul.append(...by[t].map(findingItem)); sec.append(ul);
+    wrap.append(sec);
+  });
+  if (!rows.length) wrap.append(el("p", "muted", "No findings recorded yet."));
+}
+
 function renderSide() {
   const m = S.modules.find((x) => x.id === S.selected);
   const known = m && KNOWN[m.id];
@@ -236,6 +283,8 @@ function renderSide() {
   $("mp-purpose").textContent = m ? (known ? known[1] : "No description for this module yet.") : "";
 
   renderTyres(m);
+  renderOil(m);
+  renderKnown(m);
 
   const fl = $("mp-faults"); fl.replaceChildren();
   if (!m) fl.append(el("li", "muted", "—"));
@@ -252,7 +301,8 @@ function renderSide() {
   $("mp-hist").textContent = hist.length ? hist.join(" · ") + ". If codes come back, the problem is still there." : "";
   $("mp-hist").hidden = !hist.length;
 
-  $("refresh-sub").textContent = m && m.id === "29" ? "Reads fault codes, the learned sensors and the last pressure heard." : "Reads identity and fault codes.";
+  $("refresh-sub").textContent = m && m.id === "29" ? "Reads fault codes, the learned sensors and the last pressure heard."
+    : m && m.id === "01" ? "Reads identity, fault codes and the oil level. Engine running." : "Reads identity and fault codes.";
 
   /* repair actions */
   const is29 = m && m.id === "29";
@@ -363,8 +413,8 @@ function renderHistory(rows) {
 /* ---------- polling ---------- */
 async function refreshData() {
   try {
-    const [mods, hist] = await Promise.all([api("/api/modules"), api("/api/sessions?limit=12")]);
-    S.modules = mods; baseline(); renderBoard(); renderHistory(hist);
+    const [mods, hist, finds] = await Promise.all([api("/api/modules"), api("/api/sessions?limit=12"), api("/api/findings")]);
+    S.modules = mods; baseline(); renderBoard(); renderHistory(hist); renderFindings(finds);
     if (S.selected) { try { S.detail = await api(`/api/module/${S.selected}`); } catch { /* keep old */ } }
     renderSide();
   } catch (e) { toast(`Could not load the history: ${e.message}`, true); }

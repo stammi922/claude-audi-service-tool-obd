@@ -276,3 +276,29 @@ details[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
 .more .grp-form { margin: 12px 0 8px; }
 .groups { max-height: 260px; }
 @media (max-width: 1180px) { .back { display: inline-block; } }
+
+/* oil level + findings */
+.oil .t-heard { margin-bottom: 10px; }
+.oil-log { width: 100%; border-collapse: collapse; margin: 4px 0 4px; font: 400 14px var(--mono); }
+.oil-log caption { text-align: left; font: 600 12px var(--cond); letter-spacing: .14em; text-transform: uppercase; color: #5E646B; padding-bottom: 4px; }
+.oil-log th { text-align: left; font: 600 12px var(--cond); letter-spacing: .1em; text-transform: uppercase; color: #5E646B; padding: 4px 0; border-bottom: 1px solid var(--panel-2); }
+.oil-log td { padding: 4px 0; border-bottom: 1px solid var(--panel); }
+.oil-log[hidden] { display: none; }
+.flist { list-style: none; margin: 0; padding: 0; }
+.flist li { border-bottom: 1px solid var(--panel); }
+.flist summary { min-height: 44px; padding: 8px 0; text-transform: none; letter-spacing: 0; font: 400 15px/1.35 var(--cond); align-items: flex-start; }
+.flist summary::after { margin-top: 6px; }
+.f-title { flex: 1; text-wrap: pretty; }
+.f-body { margin: 0 0 12px; padding: 10px 12px; background: var(--panel); font-size: 15px; line-height: 1.5; max-width: 75ch; overflow-wrap: anywhere; }
+.fs { flex: none; min-width: 108px; font: 700 12px/1.9 var(--cond); letter-spacing: .12em; text-transform: uppercase; }
+.fs-ok { color: #2F5E22; }
+.fs-likely { color: #4A5057; }
+.fs-open { color: var(--ink); background: var(--alert); padding: 0 6px; min-width: 0; margin-right: 8px; }
+.known > summary .sum-note { color: #4A5057; }
+.findings { margin-top: 8px; }
+.findings h2 .muted { letter-spacing: 0; }
+.find-note { margin: 0 0 12px; color: #4A5057; }
+.fgroup { background: var(--surface); padding: 6px 16px 8px; margin-bottom: 12px; }
+.fgroup h3 { font-size: 13px; letter-spacing: .14em; color: #4A5057; padding: 10px 0 4px; }
+
+#find-n { color: #4A5057; }

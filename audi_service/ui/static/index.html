@@ -80,6 +80,20 @@
         <p class="t-target" id="t-target"></p>
       </section>
 
+      <section class="tyres oil" id="oil" aria-labelledby="oil-h" hidden>
+        <h3 id="oil-h">Oil level</h3>
+        <div class="t-heard">
+          <span class="t-bar" id="oil-mm">—</span>
+          <span class="sub" id="oil-sub"></span>
+        </div>
+        <table class="oil-log" id="oil-log">
+          <caption>Readings</caption>
+          <thead><tr><th>Time</th><th>Level</th><th>Coolant</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="t-target">Most likely the oil level sensor, in millimetres. Not yet checked against the dipstick, and the car has no oil menu to compare with. The value rises as the engine warms up, so compare readings taken at the same coolant temperature.</p>
+      </section>
+
       <section class="mp-block" aria-labelledby="faults-h">
         <h3 id="faults-h">Fault codes</h3>
         <ul class="faults" id="mp-faults"><li class="muted">—</li></ul>
@@ -119,6 +133,11 @@
         </div>
       </details>
 
+      <details class="more known" id="known" hidden>
+        <summary>What we found out <span class="sum-note" id="known-n"></span></summary>
+        <ul class="flist" id="known-list"></ul>
+      </details>
+
       <details class="more" id="more">
         <summary>Technical details</summary>
         <dl class="mp-fields" id="mp-fields"></dl>
@@ -144,6 +163,12 @@
       <thead><tr><th>Time</th><th>Command</th><th class="c-n">Readings</th><th class="c-n">Writes</th><th>Result</th></tr></thead>
       <tbody id="hist"></tbody>
     </table>
+  </section>
+
+  <section class="history findings" aria-labelledby="find-h">
+    <h2 id="find-h">Findings <span class="muted" id="find-n"></span></h2>
+    <p class="find-note">What the sessions on this car have worked out so far. Open one to read the evidence.</p>
+    <div id="find-groups"></div>
   </section>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>

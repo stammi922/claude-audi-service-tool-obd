@@ -20,7 +20,9 @@ def test_build_commands_maps_reads():
 def test_refresh_reads_what_the_panel_shows():
     assert server.build_commands("refresh", "29") == (
         [["vag-dtc", "29"], ["vag-blocks", "29", "3", "6", "9", "12", "15", "16"]], None)
-    assert server.build_commands("refresh", "01") == ([["vag-info", "01"], ["vag-dtc", "01"]], None)
+    assert server.build_commands("refresh", "01") == (
+        [["vag-info", "01"], ["vag-dtc", "01"], ["vag-blocks", "01", "4", "9", "11"]], None)
+    assert server.build_commands("refresh", "07") == ([["vag-info", "07"], ["vag-dtc", "07"]], None)
 
 
 def test_build_commands_writes_need_their_confirmation_word():
@@ -108,3 +110,25 @@ def test_status_and_static_on_empty_db(page):
         assert b"Modules" in r.read()
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen(url + "/../server.py")
+
+
+def test_detail_joins_field_only_groups_and_reads_oil(tmp_path):
+    db = str(tmp_path / "h.sqlite")
+    st = store.Store(db)
+    c = st.db
+    c.execute("PRAGMA foreign_keys = OFF")
+    c.execute("INSERT INTO module (locator, address, protocol, first_seen, last_seen) VALUES ('tp20:01', 1, 'tp20', 'x', 'x')")
+    mid = c.execute("SELECT id FROM module").fetchone()[0]
+    rows = [("2026-12-13T12:25:21.907+00:00", "kwp:block:009:1", 62.0, "mm", "62.0 mm"),
+            ("2026-12-13T12:25:21.908+00:00", "kwp:block:009:2", 38.0, "mm", "38.0 mm"),
+            ("2026-12-13T12:25:21.502+00:00", "kwp:block:004:3", 93.0, "°C", "93.0 °C")]
+    for ts, key, num, unit, text in rows:
+        c.execute("INSERT INTO reading (session_id, module_id, ts, source, key, value_num, value_text, unit) "
+                  "VALUES (1, ?, ?, 'kwp-block', ?, ?, ?, ?)", (mid, ts, key, num, text, unit))
+    c.execute("INSERT INTO finding (topic, title, body, status, shareable, created_at, updated_at) VALUES ('oil', 'oil level', 'b', 'hypothesis', 0, 'x', 'x')")
+    c.commit()
+    st.close()
+    d = server.module_detail(db, "01")
+    assert {"group": 9, "text": "62.0 mm | 38.0 mm", "ts": "2026-12-13T12:25:21.908+00:00"} in d["groups"]
+    assert d["oil"] == [{"ts": "2026-12-13T12:25:21.907+00:00", "mm": 62.0, "field2": 38.0, "coolant": 93.0}]
+    assert [f["title"] for f in d["findings"]] == ["oil level"]

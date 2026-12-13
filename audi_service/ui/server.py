@@ -45,6 +45,8 @@ def build_commands(action: str, mid: str | None = None, groups: list[int] | None
     if action == "refresh":
         if mid == "29":  # fault codes, the four stored sensor IDs, spare slot, sensor heard now
             return [["vag-dtc", mid], ["vag-blocks", mid, "3", "6", "9", "12", "15", "16"]], None
+        if mid == "01":  # identity, fault codes, oil level (009) with coolant (004) and idle (011)
+            return [["vag-info", mid], ["vag-dtc", mid], ["vag-blocks", mid, "4", "9", "11"]], None
         return [["vag-info", mid], ["vag-dtc", mid]], None
     if action == "ident":
         return [["vag-info", mid]], None
@@ -260,21 +262,77 @@ def group_text(value: str | None) -> str | None:
     return " ".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[3:]).split()) or value
 
 
-def module_detail(db: str, mid: str) -> dict:
+TOPIC_MODULE = {"tpms": "29", "oil": "01"}  # findings topics that belong to one module
+
+
+def _groups(c: sqlite3.Connection, module_id: int) -> list[dict]:
+    """Latest reading of every measuring group. Some sessions stored whole groups
+    (kwp:block:GGG), others only fields (kwp:block:GGG:F); fields of the newest read
+    are joined so both show up."""
+    out = {}
+    for r in c.execute(
+            "SELECT key, value_text, max(ts) AS ts FROM reading WHERE module_id = ? AND source = 'kwp-block' "
+            "AND key GLOB 'kwp:block:[0-9][0-9][0-9]' GROUP BY key", (module_id,)):
+        out[int(r["key"].rsplit(":", 1)[1])] = {"text": group_text(r["value_text"]), "ts": r["ts"]}
+    fields: dict[int, dict] = {}
+    for r in c.execute(
+            "SELECT key, value_text, ts FROM reading WHERE module_id = ? AND source = 'kwp-block' "
+            "AND key GLOB 'kwp:block:[0-9][0-9][0-9]:*' ORDER BY ts", (module_id,)):
+        g, f = r["key"].split(":")[2:4]
+        if not f.isdigit():
+            continue
+        cur = fields.setdefault(int(g), {"ts": "", "f": {}})
+        if r["ts"][:19] > cur["ts"][:19]:  # newer read of this group (fields land within ms): start over
+            cur["f"] = {}
+        cur["ts"] = max(cur["ts"], r["ts"])
+        cur["f"][int(f)] = r["value_text"] or ""
+    for g, v in fields.items():
+        if g not in out or v["ts"] > out[g]["ts"]:
+            out[g] = {"text": " | ".join(v["f"][k] for k in sorted(v["f"])), "ts": v["ts"]}
+    return [{"group": g, **out[g]} for g in sorted(out)]
+
+
+def _oil(c: sqlite3.Connection, module_id: int) -> list[dict]:
+    """Engine group 009 field 1 (likely oil level, mm) with field 2 and coolant from the same read."""
+    rows = []
+    for r in c.execute(
+            "SELECT ts, session_id, value_num FROM reading WHERE module_id = ? AND key = 'kwp:block:009:1' "
+            "AND value_num IS NOT NULL ORDER BY ts", (module_id,)):
+        f2 = c.execute("SELECT value_num FROM reading WHERE module_id = ? AND key = 'kwp:block:009:2' "
+                       "AND substr(ts, 1, 19) = substr(?, 1, 19)", (module_id, r["ts"])).fetchone()
+        cool = c.execute("SELECT value_num FROM reading WHERE module_id = ? AND session_id = ? AND unit = '°C' "
+                         "AND key IN ('kwp:block:004:3', 'kwp:block:011:2') ORDER BY abs(julianday(ts) - julianday(?)) "
+                         "LIMIT 1", (module_id, r["session_id"], r["ts"])).fetchone()
+        rows.append({"ts": r["ts"], "mm": r["value_num"], "field2": f2["value_num"] if f2 else None,
+                     "coolant": cool["value_num"] if cool else None})
+    return rows
+
+
+def findings(db: str, topic: str | None = None) -> list[dict]:
+    if not Path(db).exists():
+        return []
+    q = "SELECT id, topic, title, body, status, confidence, created_at FROM finding"
     with _ro(db) as c:
-        m = c.execute("SELECT id FROM module WHERE locator = ?", (f"tp20:{mid.upper()}",)).fetchone()
+        rows = c.execute(q + (" WHERE topic = ?" if topic else "") + " ORDER BY id DESC",
+                         (topic,) if topic else ()).fetchall()
+    return [dict(r) for r in rows]
+
+
+def module_detail(db: str, mid: str) -> dict:
+    mid = mid.upper()
+    with _ro(db) as c:
+        m = c.execute("SELECT id FROM module WHERE locator = ?", (f"tp20:{mid}",)).fetchone()
         if not m:
-            return {"groups": [], "actions": []}
-        groups = []
-        for r in c.execute(
-                "SELECT key, value_text, max(ts) AS ts FROM reading WHERE module_id = ? AND source = 'kwp-block' "
-                "AND key GLOB 'kwp:block:[0-9][0-9][0-9]' GROUP BY key ORDER BY key", (m["id"],)):
-            groups.append({"group": int(r["key"].rsplit(":", 1)[1]), "text": group_text(r["value_text"]),
-                           "ts": r["ts"]})
+            return {"groups": [], "actions": [], "findings": []}
         acts = [dict(r) for r in c.execute(
             "SELECT ts, kind, description, before, after, result FROM action WHERE module_id = ? "
             "ORDER BY ts DESC LIMIT 5", (m["id"],))]
-    return {"groups": groups, "actions": acts}
+        out = {"groups": _groups(c, m["id"]), "actions": acts}
+        if mid == "01":
+            out["oil"] = _oil(c, m["id"])
+    topics = [t for t, x in TOPIC_MODULE.items() if x == mid]
+    out["findings"] = [f for t in topics for f in findings(db, t)]
+    return out
 
 
 # -- HTTP ---------------------------------------------------------------------
@@ -304,6 +362,8 @@ def make_handler(db: str, jobs: Jobs):
                     return self._json(sessions(db, min(max(n, 1), 100)))
                 if u.path.startswith("/api/module/") and HEX_ID.match(u.path[-2:]):
                     return self._json(module_detail(db, u.path[-2:]))
+                if u.path == "/api/findings":
+                    return self._json(findings(db))
                 if u.path == "/api/job":
                     return self._json(jobs.snapshot())
             except sqlite3.Error as e:
