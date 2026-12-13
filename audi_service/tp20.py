@@ -43,21 +43,32 @@ KEEPALIVE_IDLE = 0.8   # seconds without traffic before an A3 is allowed
 LISTEN_WINDOW = 0.6    # seconds per send-and-listen
 
 # Adapter configuration for raw TP 2.0. '?' replies (unsupported on plain ELM) are ignored.
-CONFIG = ("ATSP6", "ATH1", "ATS0", "ATCAF0", "ATCFC0", "ATV1", "ATAT0", "ATR1", "ATST32", "STCMM1")
+# User protocol B = raw 11-bit CAN, variable DLC, 500 kbit/s. In ATSP6 (ISO 15765) the R8's
+# gateway never answered channel setup; in protocol B it sends D0 (car test 2026-12-13).
+CONFIG = ("STFAC", "ATPBC001", "ATSPB", "ATH1", "ATS0", "ATCAF0", "ATCFC0", "ATV1", "ATAT0", "ATR1", "ATST32")
+# Receive timeout (x4 ms) for channel setup only: with ATST32 the gateway repeats D0 until A0
+# arrives and the channel times out; with ATST05 the setup returns right after the first D0.
+SETUP_ST = "ATST05"
+DATA_ST = "ATST32"
 
 
 class TP20Error(AdapterError):
     pass
 
 
-def configure(a: Adapter) -> bool:
-    """Set the adapter up for raw TP 2.0. Returns True if STN command batching is available."""
+def configure(a: Adapter, batch: bool = False) -> bool:
+    """Set the adapter up for raw TP 2.0. Returns True if STN command batching is in use.
+    Batching ('<frame>|STM', needs STCMM1) is opt-in: on the R8 in protocol B, STCMM1 caused
+    CAN ERROR and batched setup got no D0 (car test 2026-12-13)."""
     for c in CONFIG:
         try:
             a.cmd(c)
         except AdapterError:
             pass
+    if not batch:
+        return False
     try:
+        a.cmd("STCMM1")
         return a.cmd("STBC1")[:1] == ["OK"]
     except AdapterError:
         return False
@@ -129,8 +140,12 @@ class Channel:
         req = bytes([self.dest, 0xC0, 0x00, 0x10, TESTER_RX & 0xFF, TESTER_RX >> 8, 0x01])
         reply_id = SETUP_ID + self.dest
         for _ in range(retries + 1):
+            if not self.batch:
+                self.a.cmd(SETUP_ST)
             frames = self._xfer(SETUP_ID, req, done=lambda fs: any(c == reply_id for c, _ in fs),
                                 window=0.3)
+            if not self.batch:
+                self.a.cmd(DATA_ST)
             for cid, f in frames:
                 if cid == reply_id and len(f) >= 6:
                     if f[1] == 0xD0:

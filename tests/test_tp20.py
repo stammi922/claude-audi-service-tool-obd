@@ -87,7 +87,33 @@ def car(request):
 
 
 def test_batching_detected(car):
-    assert tp20.configure(car) is car.batch
+    assert tp20.configure(car, batch=car.batch) is car.batch
+
+
+def test_default_config_has_no_stcmm_or_batching():
+    """On the R8 in protocol B, STCMM1 caused CAN ERROR and 'frame|STM' got no D0 (2026-12-13)."""
+    sent = []
+
+    class A:
+        def cmd(self, c, timeout=None):
+            sent.append(c)
+            return ["OK"]
+
+    assert tp20.configure(A()) is False
+    assert "STCMM1" not in sent and "STBC1" not in sent
+
+
+def test_setup_uses_short_receive_timeout():
+    """With ATST32 the gateway repeats D0 ~11 times and A0 arrives too late; ATST05 got D0 once
+    and A1 back (car test 2026-12-13)."""
+    car = FakeTP20Car(present=(0x01,))
+    log = []
+    orig = car.cmd
+    car.cmd = lambda c, timeout=None: (log.append(c), orig(c, timeout))[1]
+    tp20.Channel(car, 0x01).open()
+    setup = next(i for i, c in enumerate(log) if c.startswith("01C0"))
+    assert log[:setup][::-1].index("ATST05") < log[:setup][::-1].index("ATSH200") + 2
+    assert "ATST32" in log[setup:]
 
 
 def test_channel_setup_is_dlc7_and_finds_tx_id(car):
@@ -144,3 +170,19 @@ def test_write_services_refused_before_bus(car):
             with pytest.raises(kwp.KWPError):
                 kwp.call(ch, req)
         assert len(car.sent) == n
+
+
+def test_configure_uses_raw_can_protocol_b():
+    """ATSP6 (ISO 15765) left the R8 gateway silent; user protocol B (11-bit, variable DLC,
+    500 kbit/s) got D0 on 2026-12-13."""
+    sent = []
+
+    class A:
+        def cmd(self, c, timeout=None):
+            sent.append(c)
+            return ["OK"]
+
+    tp20.configure(A())
+    assert "ATSP6" not in sent
+    assert sent.index("ATPBC001") < sent.index("ATSPB")
+    assert "STFAC" in sent and "ATV1" in sent and "ATCAF0" in sent
