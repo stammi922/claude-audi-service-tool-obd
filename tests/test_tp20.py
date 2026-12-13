@@ -103,6 +103,11 @@ class FakeTP20Car(Adapter):
             if self.close_after_write:
                 out.append(h(0x300, b"\xA8"))
             return out
+        if req == b"\x14\xFF\x00":
+            self.cleared = True
+            return [ack] + self._reply(b"\x54\xFF\x00")
+        if req == b"\x18\x02\xFF\x00" and getattr(self, "cleared", False):
+            return [ack] + self._reply(b"\x58\x00")
         if req == b"\x18\x02\xFF\x00":
             if self.pending_once:
                 self.pending_once = False

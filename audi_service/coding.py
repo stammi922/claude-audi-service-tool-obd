@@ -116,3 +116,41 @@ def recode_same(a, dest: int, expect: int, do_send: bool = False, confirm=input,
                    request_hex=req.hex().upper(), response_hex=resp.hex().upper() or err,
                    result=result, approved_by="owner (typed confirmation)")
     return result
+
+
+CLEAR_ALL = bytes([0x14, 0xFF, 0x00])  # clearDiagnosticInformation, all groups (kw1281test)
+
+
+def clear_dtcs(a, dest: int, confirm=input, out=print, rec=None) -> str:
+    """Clear a module's stored fault codes, after showing them. Returns 'ok', 'none',
+    'aborted', 'refused' or 'still-stored'."""
+    mid = rec.module(f"tp20:{dest:02X}", protocol="tp20-kwp") if rec else None
+    with tp20.Channel(a, dest, batch=getattr(a, "tp20_batch", False)) as ch:
+        kwp.start_session(ch)
+        before = kwp.read_dtcs(ch)
+        if rec:
+            rec.dtcs("kwp", [{"code": f"{d.code:05d}", "status": d.status} for d in before], module_id=mid)
+        if not before:
+            out("No fault codes stored.")
+            return "none"
+        out("Stored: " + ", ".join(map(str, before)))
+        word = f"CLEAR {dest:02X}"
+        if confirm(f"Type '{word}' to clear these fault codes in module 0x{dest:02X}: ").strip() != word:
+            out("Not confirmed. Nothing sent.")
+            return "aborted"
+        resp = ch.request(CLEAR_ALL)
+        if resp[:1] != b"\x54":
+            code = resp[2] if resp[:1] == b"\x7F" and len(resp) > 2 else 0
+            out(f"Module refused: {kwp.NRC.get(code, resp.hex())}")
+            result = "refused"
+        else:
+            after = kwp.read_dtcs(ch)
+            if rec:
+                rec.dtcs("kwp", [{"code": f"{d.code:05d}", "status": d.status} for d in after], module_id=mid)
+            out("After clearing: " + (", ".join(map(str, after)) or "no fault codes stored"))
+            result = "ok" if not after else "still-stored"
+    if rec:
+        rec.action("clear_dtc", module_id=mid, description="KWP2000 14 FF 00",
+                   before=", ".join(map(str, before)), request_hex=CLEAR_ALL.hex().upper(),
+                   response_hex=resp.hex().upper(), result=result, approved_by="owner (typed confirmation)")
+    return result

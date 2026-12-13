@@ -91,6 +91,13 @@ Repos, in order of usefulness:
 4. **DaSonOfPoseidon/OBDCracker:** TP 2.0 on this exact adapter, read-only.
 5. **victorwitkamp/PoloCornering:** coding over TP 2.0 with an ELM327.
 
+## Result 2026-12-13: fixed
+
+- Same-coding write `vag-recode-same 29 --expect 0422426 --send`: accepted (7B 9A), read back unchanged. The stored summer IDs were cleared right away.
+- Learning drive: all four winter sensors stored within about 13 min (1.000.000.001, 1.000.000.002, 1.000.000.003, 1.000.000.004).
+- `vag-clear 29` (14 FF 00) cleared 01521 and 02214; no fault codes afterwards, and the learned IDs stay stored.
+- Next wheel change: repeat these three steps.
+
 ## Status 2026-12-13 (steps 1 and 2 done, read-only)
 
 TP 2.0 only works with the protocol-B fixes on branch `tp20-protocol-b` (not yet merged into main).

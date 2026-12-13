@@ -14,7 +14,7 @@ from . import __version__, coding, kwp, obd, store, tp20, uds
 from .adapter import Adapter, AdapterError, NoData
 
 CAR_COMMANDS = {"info", "scan", "dtc", "clear", "live", "modules", "read-did", "uds-dtc",
-                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "vag-recode-same", "raw"}
+                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "vag-recode-same", "vag-clear", "raw"}
 
 
 def _open(args) -> Adapter:
@@ -348,6 +348,16 @@ def cmd_vag_recode_same(args) -> int:
     return 0 if result in ("dry-run", "ok") else 1
 
 
+def cmd_vag_clear(args) -> int:
+    """Clear one module's fault codes (shows them and asks for a typed confirmation)."""
+    a = _vag_session(args)
+    try:
+        result = coding.clear_dtcs(a, args.id, rec=args.rec)
+    finally:
+        _close(args, a)
+    return 0 if result in ("ok", "none") else 1
+
+
 def cmd_raw(args) -> int:
     a = _open(args)
     try:
@@ -487,6 +497,9 @@ def main(argv=None) -> int:
     rc.add_argument("--send", action="store_true",
                     help="really write (asks for a typed confirmation first)")
     rc.set_defaults(fn=cmd_vag_recode_same)
+    vc = sub.add_parser("vag-clear", help="clear one module's fault codes (asks first)")
+    vc.add_argument("id", type=_hex, help="TP 2.0 logical id, hex")
+    vc.set_defaults(fn=cmd_vag_clear)
     r = sub.add_parser("raw", help="send raw AT/ST/hex commands")
     r.add_argument("commands", nargs="+")
     r.add_argument("-t", "--timeout", type=float, default=3.0)

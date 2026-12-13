@@ -106,3 +106,15 @@ def test_cli_dry_run_records_ident_and_sends_nothing(tmp_path, monkeypatch, caps
     s = store.Store(db)
     assert s.q("SELECT coding FROM v_module_ident_latest WHERE locator='tp20:29'")[0][0] == 422426
     assert not s.q("SELECT * FROM action")
+
+
+def test_clear_dtcs_needs_confirmation():
+    c = car()
+    assert coding.clear_dtcs(c, 0x29, confirm=lambda _: "yes", out=lambda *_: None) == "aborted"
+    assert not any(d[3:6] == b"\x14\xFF\x00" for sh, d in c.sent)
+
+
+def test_clear_dtcs_sends_14_ff_00_and_rereads():
+    c = car()
+    assert coding.clear_dtcs(c, 0x29, confirm=lambda _: "CLEAR 29", out=lambda *_: None) == "ok"
+    assert any(d[3:6] == b"\x14\xFF\x00" for sh, d in c.sent)
