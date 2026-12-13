@@ -211,3 +211,15 @@ def test_params_sent_with_filter_on_ecu_id():
     a0 = next(i for i, c in enumerate(log) if c.startswith("A0"))
     filters = [c for c in log[:a0] if c.startswith("ATCRA")]
     assert filters[-1] == "ATCRA300"
+
+
+def test_formula_41_mm_and_36_count():
+    """R8 engine group 009 (2026-12-13): 41 72 B1 -> 57.0 mm, 36 3B 7C -> 15228."""
+    unit, fn = kwp.FORMULAS[0x41]
+    assert unit == "mm" and fn(0x72, 0xB1) == pytest.approx(57.0)
+    unit, fn = kwp.FORMULAS[0x36]
+    assert fn(0x3B, 0x7C) == 15228
+
+
+def test_unknown_formula_stays_raw():
+    assert 0xFE not in kwp.FORMULAS

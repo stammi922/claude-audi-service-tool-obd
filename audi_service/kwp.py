@@ -87,6 +87,10 @@ FORMULAS = {
     0x05: ("°C", lambda a, b: a * (b - 100) * 0.1),
     0x06: ("V", lambda a, b: 0.001 * a * b),
     0x07: ("km/h", lambda a, b: 0.01 * a * b),
+    # From the community KWP1281/KWP2000 formula table (mnaberez gist); seen on the R8 engine,
+    # group 009, 2026-12-13. Unit meaning there (oil level?) still unverified.
+    0x36: ("count", lambda a, b: a * 256 + b),
+    0x41: ("mm", lambda a, b: 0.01 * a * (b - 127)),
 }
 
 
