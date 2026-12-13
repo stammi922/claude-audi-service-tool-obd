@@ -223,3 +223,17 @@ def test_formula_41_mm_and_36_count():
 
 def test_unknown_formula_stays_raw():
     assert 0xFE not in kwp.FORMULAS
+
+
+def test_dtcs_fall_back_to_18_00_for_bosch_engine():
+    """R8 MED9.1 (2026-12-13): 18 02 FF 00 -> 7F 18 12, 18 00 FF 00 -> 58 00 (no codes)."""
+    class Ch:
+        def request(self, req):
+            if req == bytes([0x18, 0x02, 0xFF, 0x00]):
+                return bytes([0x7F, 0x18, 0x12])
+            if req == bytes([0x18, 0x00, 0xFF, 0x00]):
+                return bytes([0x58, 0x01, 0x46, 0x9E, 0x23])
+            raise AssertionError(req.hex())
+
+    dtcs = kwp.read_dtcs(Ch())
+    assert [(d.code, d.status) for d in dtcs] == [(0x469E, 0x23)]
