@@ -6,6 +6,9 @@ Only these requests can be sent; anything else raises before touching the bus:
   18 02 FF 00  read stored trouble codes by status
   21 <group>   read measuring block (local identifier)
   3E           tester present
+
+The one write the tool can do (re-sending a module's own coding) lives in coding.py and
+does not go through call().
 """
 from __future__ import annotations
 

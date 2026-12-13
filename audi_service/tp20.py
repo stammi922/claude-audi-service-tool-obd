@@ -202,16 +202,42 @@ class Channel:
         """Stop listening once the ECU sends a frame that ends a block or the message."""
         return any(f and (f[0] >> 4) in (0x0, 0x1, 0x3) for _, f in frames)
 
+    def _send_unacked(self, chunks: list[bytes]) -> None:
+        """Send the leading frames of a multi-frame message back to back (op 0x2, no ACK).
+        Plain ELM: responses off (ATR0) so the adapter does not wait ~ATST after each frame."""
+        if not self.batch:
+            self.a.cmd("ATR0")
+        try:
+            for c in chunks:
+                frame = bytes([0x20 | self.tx_seq]) + c
+                self.tx_seq = (self.tx_seq + 1) & 0xF
+                if self.batch:
+                    self._xfer(self.tx, frame, window=0.02)
+                    continue
+                self._header(self.tx)
+                lines = self.a.cmd(frame.hex().upper())
+                if any("CAN ERROR" in l or "BUS ERROR" in l for l in lines):
+                    raise TP20Error(" ".join(lines))
+            self.last_io = time.time()
+        finally:
+            if not self.batch:
+                self.a.cmd("ATR1")
+
     def request(self, payload: bytes, timeout: float = 5.0) -> bytes:
-        """Send one KWP2000 message (single frame) and return the ECU's reply payload.
-        Handles ACKs, multi-frame replies and 0x7F .. 0x78 (response pending)."""
+        """Send one KWP2000 message and return the ECU's reply payload.
+        Long messages go out as several frames: 0x2n (more follow, no ACK) ... then a final
+        0x1n that the ECU acknowledges. Handles ACKs, multi-frame replies and 0x7F .. 0x78
+        (response pending)."""
         if self.tx is None:
             raise TP20Error("channel not open")
         body = len(payload).to_bytes(2, "big") + payload
-        if len(body) > 7:
-            raise TP20Error("multi-frame requests are not supported yet")
+        chunks = [body[i:i + 7] for i in range(0, len(body), 7)]
+        if len(chunks) > 15:  # block size negotiated in PARAMS (0x0F)
+            raise TP20Error("message longer than one TP 2.0 block")
         self.keepalive_if_idle()
-        frame = bytes([0x10 | self.tx_seq]) + body
+        if len(chunks) > 1:
+            self._send_unacked(chunks[:-1])
+        frame = bytes([0x10 | self.tx_seq]) + chunks[-1]
         self.tx_seq = (self.tx_seq + 1) & 0xF
         incoming = self._xfer(self.tx, frame, done=self._needs_attention)
 
@@ -226,7 +252,13 @@ class Channel:
                 if op in (0xB, 0x9) or f[0] in (0xA1, 0xA3):
                     continue  # ack / not-ready / param or keepalive answer
                 if f[0] == 0xA8:
-                    self.tx = None
+                    closed_tx, self.tx = self.tx, None
+                    if need is not None and len(buf) >= need:  # reply complete, then closed
+                        msg = bytes(buf[:need])
+                        if ack_seq is not None:
+                            self._xfer(closed_tx, bytes([0xB0 | ((ack_seq + 1) & 0xF)]), window=0.1)
+                        if not (len(msg) >= 3 and msg[0] == 0x7F and msg[2] == 0x78):
+                            return msg
                     raise TP20Error("ECU closed the channel")
                 if op in (0x0, 0x1, 0x2, 0x3):
                     data = f[1:]

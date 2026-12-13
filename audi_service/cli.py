@@ -10,11 +10,11 @@ import json
 import sys
 import time
 
-from . import __version__, kwp, obd, store, tp20, uds
+from . import __version__, coding, kwp, obd, store, tp20, uds
 from .adapter import Adapter, AdapterError, NoData
 
 CAR_COMMANDS = {"info", "scan", "dtc", "clear", "live", "modules", "read-did", "uds-dtc",
-                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "raw"}
+                "vag-scan", "vag-info", "vag-dtc", "vag-blocks", "vag-recode-same", "raw"}
 
 
 def _open(args) -> Adapter:
@@ -333,6 +333,21 @@ def cmd_vag_blocks(args) -> int:
     return _with_channel(args, show)
 
 
+def cmd_vag_recode_same(args) -> int:
+    """Write a module's own coding back to it (dry run unless --send)."""
+    try:
+        expect = int(args.expect, 10)
+    except ValueError:
+        print("--expect takes the 7-digit coding as shown by vag-info, e.g. 0422426", file=sys.stderr)
+        return 2
+    a = _vag_session(args)
+    try:
+        result = coding.recode_same(a, args.id, expect, do_send=args.send, rec=args.rec)
+    finally:
+        _close(args, a)
+    return 0 if result in ("dry-run", "ok") else 1
+
+
 def cmd_raw(args) -> int:
     a = _open(args)
     try:
@@ -465,6 +480,13 @@ def main(argv=None) -> int:
     vb.add_argument("id", type=_hex)
     vb.add_argument("groups", type=int, nargs="+", help="group numbers, e.g. 1 2 3")
     vb.set_defaults(fn=cmd_vag_blocks)
+    rc = sub.add_parser("vag-recode-same",
+                        help="write a module's own coding back to it (dry run unless --send)")
+    rc.add_argument("id", type=_hex, help="TP 2.0 logical id, hex (R8 tire pressure: 29)")
+    rc.add_argument("--expect", required=True, help="the coding vag-info shows, e.g. 0422426")
+    rc.add_argument("--send", action="store_true",
+                    help="really write (asks for a typed confirmation first)")
+    rc.set_defaults(fn=cmd_vag_recode_same)
     r = sub.add_parser("raw", help="send raw AT/ST/hex commands")
     r.add_argument("commands", nargs="+")
     r.add_argument("-t", "--timeout", type=float, default=3.0)
@@ -509,7 +531,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         args.rec.finish("interrupted")
         return 130
-    except (AdapterError, NoData) as e:
+    except (AdapterError, NoData, tp20.TP20Error) as e:
         args.rec.finish("error", str(e))
         print(f"Error: {e}", file=sys.stderr)
         return 1

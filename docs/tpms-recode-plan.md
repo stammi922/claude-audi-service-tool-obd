@@ -128,8 +128,24 @@ Before starting: engine running or a battery charger connected, ignition on, and
    - **No wheel reports anything:** the sensors are not transmitting or are incompatible. That's a tire-shop job, and recoding won't help.
    - **Wheels are received but not learned, or the fault is "not received" after receiving:** recode.
    - **Coding starts with `05` (315 MHz):** frequency mismatch. Discuss before changing anything.
-3. **Confirm the write format.** Establish it from a reliable source or a captured VCDS session, then test it against the simulated module in `tests/`. The tool may only re-send the exact coding read in step 2; no hand-entered values.
-4. **Write, only with explicit owner approval.** Send the identical coding, then read it back and compare with the backup.
+3. **Confirm the write format. Done 2026-12-13.**
+   - The format comes from kw1281test's KWP2000 coding write: `3B 9A | WSC field(6) | SW(4) | 03 | coding(3)`, with every byte taken from the module's own `1A 9B` reply.
+   - For J502 it is `3B 9A 00 00 00 00 00 00 30 30 33 30 03 06 72 1A`.
+   - Implemented in `audi_service/coding.py`, with multi-frame TP 2.0 sending in `tp20.py`.
+   - Tested against the simulated module, including refusal, a dropped channel, low voltage, a wrong expected coding, and no confirmation. 56 tests pass.
+   - Caveat: the reference code was verified on engine ECUs, not on J502. The module may refuse; if it does, the tool stops and changes nothing.
+   - Dry run, which sends nothing:
+   ```bash
+   .venv/bin/audi-service vag-recode-same 29 --expect 0422426
+   ```
+4. **Write, only with explicit owner approval.** Engine running, car stationary, nothing else on the adapter.
+   ```bash
+   .venv/bin/audi-service vag-recode-same 29 --expect 0422426 --send
+   ```
+   - The command asks you to type `RECODE 0422426` before it sends anything.
+   - It sends the identical coding, waits 4 s, reads the identity back, and compares coding, part number and SW.
+   - It logs the result in the `action` table.
+   - If the module refuses (e.g. `securityAccessDenied`), stop. Don't try logins; use the VCDS fallback.
 5. **Learning drive.** Drive at least 10 min above 40 km/h without stop-and-go, then repeat step 2 to verify.
 
 ## Risks

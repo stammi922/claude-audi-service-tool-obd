@@ -13,7 +13,8 @@ class FakeTP20Car(Adapter):
     Answers 10 89, 1A 9B (multi-frame), 18 02 FF 00 (two DTCs), 21 01 (one block);
     the first 18.. reply is preceded by 7F 18 78 (response pending)."""
 
-    def __init__(self, present=(0x1F,), batch=False):
+    def __init__(self, present=(0x1F,), batch=False, ident=b"4F0907273B  RDK         H05 0010",
+                 write_reply=None, close_after_write=False):
         self.present = present
         self.batch = batch
         self.sh = 0
@@ -21,6 +22,16 @@ class FakeTP20Car(Adapter):
         self.ecu_seq = 0
         self.pending_once = True
         self.queue: list[str] = []
+        self.ident = ident
+        self.write_reply = write_reply          # e.g. b"\x7F\x3B\x33" to refuse
+        self.close_after_write = close_after_write
+        self.writes: list[bytes] = []
+        self.responses_off = False
+        self.rx = bytearray()
+        self.cmds: list[str] = []
+
+    def voltage(self):
+        return 13.9
 
     def _reply(self, payload: bytes) -> list[str]:
         body = len(payload).to_bytes(2, "big") + payload
@@ -41,6 +52,10 @@ class FakeTP20Car(Adapter):
         return [l for l in self.cmd(command[:-4]) if l != "NO DATA"]
 
     def cmd(self, c, timeout=None):
+        self.cmds.append(c)
+        if c in ("ATR0", "ATR1"):
+            self.responses_off = c == "ATR0"
+            return ["OK"]
         if c == "STBC1":
             return ["OK"] if self.batch else ["?"]
         if c.startswith("ATSH"):
@@ -64,13 +79,30 @@ class FakeTP20Car(Adapter):
             return [h(0x300, bytes([0xA1, 0x0F, 0x8A, 0xFF, 0x4A, 0xFF]))] + q
         if data[0] == 0xA8 or data[0] >> 4 == 0xB:
             return ["NO DATA"]
-        seq = data[0] & 0xF
+        op, seq = data[0] >> 4, data[0] & 0xF
+        self.rx += data[1:]
+        if op in (0x0, 0x2):  # more frames follow
+            return [] if self.responses_off else ["NO DATA"]
+        body, self.rx = bytes(self.rx), bytearray()
         ack = h(0x300, bytes([0xB0 | ((seq + 1) & 0xF)]))
-        req = data[3:3 + int.from_bytes(data[1:3], "big")]
+        req = body[2:2 + int.from_bytes(body[:2], "big")]
+        assert len(req) == int.from_bytes(body[:2], "big"), "message length mismatch"
         if req == b"\x10\x89":
             return [ack] + self._reply(b"\x50\x89")
         if req == b"\x1A\x9B":
-            return [ack] + self._reply(b"\x5A\x9B" + b"4F0907273B  RDK         H05 0010")
+            return [ack] + self._reply(b"\x5A\x9B" + self.ident)
+        if req[:2] == b"\x3B\x9A":
+            self.writes.append(req)
+            if self.write_reply:
+                return [ack] + self._reply(self.write_reply)
+            rec = req[2:]  # WSC(6) SW(4) 03 coding(3)
+            i = bytearray(self.ident)
+            i[20:26], i[12:16], i[16], i[17:20] = rec[0:6], rec[6:10], rec[10], rec[11:14]
+            self.ident = bytes(i)
+            out = [ack] + self._reply(b"\x7B\x9A")
+            if self.close_after_write:
+                out.append(h(0x300, b"\xA8"))
+            return out
         if req == b"\x18\x02\xFF\x00":
             if self.pending_once:
                 self.pending_once = False
