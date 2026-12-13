@@ -19,6 +19,10 @@
 - Car stationary, parking brake on. Engine-running tests only with the car outdoors or ventilated.
 - Every car session's output goes to `logs/<date>-<task>.txt` in the worktree (the VIN appears in them; the repo stays local).
 - Values from unknown formula IDs are always shown raw (`raw ff aa bb`), never dropped or guessed.
+- History database: the only DB is the other session's `~/GitProjects/claude-audi-service-tool-obd/data/audi_service.sqlite` (schema v1, see `docs/database.md` after merging `main`). Pass it with `AUDI_SERVICE_DB=<that path>`; never copy it, never create a second DB.
+- DB writes are insert-only, through `store.Store` / `store.Recorder` from `main` (no copied or edited `store.py` on this branch). Never run `db backfill`, migrations, `DELETE`, `UPDATE` of rows we didn't create, or `VACUUM`. `Store` refuses a newer schema; on that error stop and merge `main` again.
+- Before the first write of each day: `sqlite3 <db> ".backup data/backups/audi_service-<date>-<time>.sqlite"` into this worktree (`data/` is gitignored), then `PRAGMA integrity_check` must print `ok` before and after the session.
+- Key conventions (match the other session's): modules `tp20:<logical id hex>` with the VAG address and name; readings `kwp:block:<group 3 digits>:<field 1-4>` with `source='kwp-block'`, numeric value + unit when the formula is known, always the raw `ff aa bb` in `raw`; TP2.0 handshake results as `tp20:setup_reply` (value_text = reply hex) per logical id; car conditions (ignition/engine state, warm/cold) as the session's `--note`.
 
 ## Review Focus
 
@@ -29,6 +33,15 @@
 - Oil level shown before the engine is warm / with engine off → `oil` prints the value with a "warm idle only" caveat instead of a verdict; test in Task 6.
 
 ---
+
+### Task 0: Sync with `main` and wire up recording
+
+- [ ] **Step 1:** After the other session confirms its DB work is committed on `main`: `git merge main` in this worktree; resolve conflicts in favour of `main` for `store.py`, `backfill.py`, `adapter.py` traffic hooks and `cli.py` recording; keep this branch's plan/log files. Expected: `.venv/bin/python -m pytest -q` passes (their 35 tests + ours).
+- [ ] **Step 2:** Backup + integrity check per Global Constraints.
+- [ ] **Step 3:** Smoke test without the car: `AUDI_SERVICE_DB=<db> .venv/bin/audi-service note "tp20-protocol-b worktree connected" --kind observation`, then `db sessions` / `sqlite3 -readonly <db> "SELECT count(*) FROM note"` shows exactly one more note and unchanged counts elsewhere.
+- [ ] **Step 4:** Commit the merge.
+
+If Task 1 runs before this task (car is ready first), its raw log in `logs/` is imported afterwards as one session with `source='import'`, `tp20:setup_reply` readings per logical id, and the car state as a note.
 
 ### Task 1: Car-side protocol-B retest (go/no-go, no code)
 
