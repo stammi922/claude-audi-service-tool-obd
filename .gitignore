@@ -9,5 +9,4 @@ data/
 # large scanned workshop manuals and personal photos stay local
 docs/r8-422-manuals
 docs/photos/
-data/
 logs/*.trace
