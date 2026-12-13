@@ -298,7 +298,7 @@ def _groups(c: sqlite3.Connection, module_id: int) -> list[dict]:
         cur["f"][int(f)] = r["value_text"] or ""
     for g, v in fields.items():
         if g not in out or v["ts"] > out[g]["ts"]:
-            out[g] = {"text": " | ".join(v["f"][k] for k in sorted(v["f"])), "ts": v["ts"]}
+            out[g] = {"text": group_text(" | ".join(v["f"][k] for k in sorted(v["f"]))), "ts": v["ts"]}
     return [{"group": g, **out[g]} for g in sorted(out)]
 
 

@@ -153,3 +153,21 @@ def test_setup_state_masks_values():
     assert s == {"done": True, "date": "2026-12-13", "port": "/dev/x", "adapter_serial": "000…999",
                  "vin": "WAUZZZ…123"}
     assert server.setup_state({})["done"] is False
+
+
+def test_field_only_text_group_is_decoded(tmp_path):
+    db = str(tmp_path / "h.sqlite")
+    st = store.Store(db)
+    c = st.db
+    c.execute("PRAGMA foreign_keys = OFF")
+    c.execute("INSERT INTO module (locator, address, protocol, first_seen, last_seen) VALUES ('tp20:29', 41, 'tp20', 'x', 'x')")
+    mid = c.execute("SELECT id FROM module").fetchone()[0]
+    fields = ["raw 5F 28 20", "raw 20 20 20", "raw 31 2E 30", "12334.0 count  (raw 30 30 2E)", "raw 30 30 30",
+              "raw 2E 30 30", "raw 34 20 53", "raw 74 61 74", "raw 75 73 20", "raw 30 30 68"]
+    for i, v in enumerate(fields, 1):
+        c.execute("INSERT INTO reading (session_id, module_id, ts, source, key, value_text) "
+                  "VALUES (1, ?, '2026-12-13T13:23:00.000+00:00', 'kwp-block', ?, ?)", (mid, f"kwp:block:003:{i}", v))
+    c.commit()
+    st.close()
+    g = [x for x in server.module_detail(db, "29", roles=R8)["groups"] if x["group"] == 3][0]
+    assert g["text"] == "1.000.000.004 Status 00h"
