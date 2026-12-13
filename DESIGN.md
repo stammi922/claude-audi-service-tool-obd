@@ -246,7 +246,7 @@ Status chips are mono 700 14px uppercase: OK in green text, UNREAD in steel, FAU
 2px ink border, white fill, mono 500 16px, 44px tall, square; in the lane the border turns deep red and the caret is red. Focus is the global 3px yellow outline at 2px offset.
 
 ### Blocked Banner
-A full-width alert-yellow strip with ink text stating why actions are blocked (adapter missing, port held, job running), shown above the module actions and inside the lane.
+A full-width alert-yellow strip with ink text stating why actions are blocked (adapter missing, port held, job running), shown once in the module pass, above its Read now button.
 
 ### Split-flap ID
 Each hex digit of a module address is its own 26x34px slate tile with a 1px ink hinge line, mono 700 22px. Digits turn yellow when the row changed or holds faults. On a state change the tiles flap once (rotateX, 320ms).
@@ -254,14 +254,18 @@ Each hex digit of a module address is its own 26x34px slate tile with a 1px ink 
 ### Live Board Row
 Ink row, slate on hover, slate-selected with inset steel ring when selected. A changed row gets the umber ground and yellow text until acknowledged. Rows rerank with FLIP: each row slides from its old position over 280ms on cubic-bezier(.16,1,.3,1). Under reduced motion the reorder is instant and all animation is off.
 
+### Module Pass
+Answers first, raw data last, in this order: the module's plain-language name (its self-reported German name in the sub-line), one sentence on what it is for, a module-specific summary when the project understands the module (module 29: "N of 4 sensors learned", the four stored sensor IDs, the last pressure heard as a 40px mono figure, and the targets decoded from its coding), fault codes with descriptions and the owner's own last clears/recodes, then one primary **Read now** button that reads exactly what the pass shows. Two closed disclosures follow: Repair actions (the write lane) and Technical details (part, software, coding, CAN address, raw measuring groups, read-by-number). Plain names and purposes come from a fixed map of modules this project has worked with; unknown modules say so instead of guessing.
+
 ### Write Lane
-The only fenced zone: a 3px deep red border around a pale red wash at the foot of the module pass, with a lock icon header, a note on its safeguards, and each write as a row with a typed-confirmation form.
+The only fenced zone: a `<details>` closed by default, 3px deep red border around a pale red wash, lock icon summary "Repair actions". Each write states its effect in one sentence before its button (what it resets, what to do afterwards). Module 29 adds the four-step wheel-change procedure. Re-send coding always runs a dry run first, then reveals the typed confirmation; Clear fault codes shows "nothing to clear" and no form when none are stored.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** keep yellow for changed, needs-attention and blocked reasons, plus the single primary action and focus.
 - **Do** keep red for stored faults, the write lane and failed outcomes.
+- **Do** lead every module pass with what the module is and what its numbers mean; keep raw groups and addresses behind Technical details.
 - **Do** set stale values in steel with "· last known" on the label.
 - **Do** set data in Roboto Mono and every word or sentence in Roboto Condensed.
 - **Do** split pass segments with 2px dashed perforations and notches.

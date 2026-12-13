@@ -123,7 +123,9 @@ function rowFor(m) {
   const li = el("li", "row"); li.dataset.id = m.id; li.tabIndex = 0;
   if (S.selected === m.id) li.setAttribute("aria-current", "true");
   const flap = el("span", "flap"); [...m.id].forEach((ch) => flap.append(el("b", null, ch)));
-  const name = el("span", "r-name" + (m.name ? "" : " unknown"), m.name || `Module ${m.id}`);
+  const plain = KNOWN[m.id] ? KNOWN[m.id][0] : m.name;
+  const name = el("span", "r-name" + (plain ? "" : " unknown"), plain || `Module ${m.id}`);
+  if (plain && m.name && plain !== m.name) name.title = m.name;
   const part = el("span", "r-mono r-part" + (m.part ? "" : " r-dim"), m.part || "—");
   const cod = el("span", "r-mono r-cod" + (m.coding ? "" : " r-dim"), m.coding || "—");
   const faults = el("span", "r-mono r-flt" + (m.fault_read ? "" : " r-dim"), m.fault_read ? String(m.faults.length) : "–");
@@ -170,40 +172,115 @@ async function select(id, userPick) {
   S.selected = id; store(SEL_KEY, id);
   document.querySelectorAll(".row").forEach((r) => r.toggleAttribute("aria-current", r.dataset.id === id));
   renderSide();
-  if (userPick && matchMedia("(max-width: 1180px)").matches) $("mpass").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  if (userPick && matchMedia("(max-width: 1180px)").matches) { $("mpass").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); $("mpass").focus({ preventScroll: true }); }
   try { S.detail = await api(`/api/module/${id}`); } catch { S.detail = null; }
   renderSide();
 }
 
+/* What each module is, in plain words. Names are what the modules report about themselves;
+   purposes only for modules this project has worked with. */
+const KNOWN = {
+  "01": ["Engine control, bank 1", "Runs the V8 (one of two engine computers). Look here when the engine light is on."],
+  "15": ["Engine control, bank 2", "The second engine computer for the other cylinder bank."],
+  "07": ["Instrument cluster", "The dashboard display in front of the driver."],
+  "1F": ["Gateway", "Connects the car's networks. This tool reaches every other module through it."],
+  "29": ["Tyre pressure monitoring", "Listens to the four wheel sensors and warns when a tyre loses pressure. After fitting other wheels it has to learn their sensors."],
+  "0C": ["Damping control", "Adjusts the shock absorbers (magnetic ride)."],
+  "22": ["Door control", "Window, mirror and lock electronics in one door."],
+  "23": ["Door control", "Window, mirror and lock electronics in the other door."],
+  "2C": ["Climate control", "Heating, ventilation and air conditioning."],
+  "2D": ["Parking aid", "The parking sensors and their beeps."],
+  "52": ["Navigation (RNS-E)", "The navigation and radio unit."],
+  "5B": ["Navigation (RNS-E)", "A second address of the navigation unit."],
+  "53": ["Sound amplifier", "Drives the speakers."],
+};
+const CODES = { "01521": "Tyre pressure sensor", "02214": "Tyre pressure warning" };
+const TPMS_CODING = { "0422426": "Target 2.4 bar front · 2.6 bar rear (433 MHz sensors, rest-of-world)" };
+const SENSOR = /(\d\.\d{3}\.\d{3}\.\d{3})/;
+
+function groupOf(n) { return ((S.detail && S.detail.groups) || []).find((g) => g.group === n); }
+
+function renderTyres(m) {
+  const box = $("tyres");
+  box.hidden = !m || m.id !== "29";
+  if (box.hidden) return;
+  const slots = [3, 6, 9, 12].map((n, i) => {
+    const g = groupOf(n), id = g && (String(g.text).match(SENSOR) || [])[1];
+    return { i: i + 1, id: id && id !== "0.000.000.000" ? id : null, ts: g && g.ts };
+  });
+  const read = slots.some((s) => s.ts);
+  const learned = slots.filter((s) => s.id).length;
+  $("t-learned").textContent = read ? `${learned} of 4 sensors learned` : "Not read yet";
+  $("t-learned").className = "t-big" + (read && learned < 4 ? " warn" : "");
+  const ol = $("t-list"); ol.replaceChildren();
+  if (read) slots.forEach((s) => { const li = el("li"); li.append(el("span", "t-n", `Sensor ${s.i}`), el("span", s.id ? "t-id" : "t-id muted", s.id || "empty, learning")); ol.append(li); });
+  const newest = slots.reduce((a, s) => (s.ts && s.ts > a ? s.ts : a), "");
+  if (newest) ol.append(el("li", "t-note", `Which wheel each sensor sits on is not known. Read ${ago(newest)}.`));
+
+  const heard = groupOf(16), hb = $("t-heard"); hb.replaceChildren();
+  const ht = heard ? String(heard.text) : "";
+  const bar = ht.match(/(\d+\.\d+)\s*bar/), hid = ht.match(SENSOR);
+  if (bar) {
+    hb.append(el("span", "lbl", "Last pressure heard"), el("span", "t-bar", `${bar[1]} bar`),
+      el("span", "sub", `from sensor ${hid ? hid[1] : "?"} · ${/niO/.test(ht) ? "reported not OK" : "reported OK"} · ${ago(heard.ts)}`));
+  }
+  $("t-target").textContent = TPMS_CODING[m.coding] || "";
+}
+
 function renderSide() {
   const m = S.modules.find((x) => x.id === S.selected);
+  const known = m && KNOWN[m.id];
   $("mp-id").textContent = m ? m.id : "--";
-  $("mp-name").textContent = m ? (m.name || `Module ${m.id}`) : "Select a module";
-  $("mp-sub").textContent = m ? `TP 2.0 · TX 0x${m.tx ? m.tx.toString(16).toUpperCase() : "?"} · last read ${ago(m.seen)}` : "Pick a row on the board.";
-  const f = $("mp-fields"); f.replaceChildren();
-  if (m) [["Part", m.part], ["SW", m.sw], ["Coding", m.coding]].forEach(([k, v]) => { const d = el("div"); d.append(el("dt", null, k), el("dd", null, v || "—")); f.append(d); });
+  $("mp-name").textContent = m ? (known ? known[0] : (m.name || `Module ${m.id}`)) : "Select a module";
+  $("mp-sub").textContent = m ? [known && m.name ? `reports itself as “${m.name}”` : null, `last answered ${ago(m.seen)}`].filter(Boolean).join(" · ") : "Pick a row on the board.";
+  $("mp-purpose").textContent = m ? (known ? known[1] : "No description for this module yet.") : "";
+
+  renderTyres(m);
 
   const fl = $("mp-faults"); fl.replaceChildren();
   if (!m) fl.append(el("li", "muted", "—"));
-  else if (!m.fault_read) fl.append(el("li", "muted", "Fault memory not read yet."));
-  else if (!m.faults.length) { const li = el("li", "ok"); li.append(el("span", null, "No fault codes stored"), el("span", "muted", hhmm(m.fault_read))); fl.append(li); }
-  else m.faults.forEach((x) => { const li = el("li", "code"); li.append(el("span", null, x.code), el("span", null, x.status || "")); fl.append(li); });
+  else if (!m.fault_read) fl.append(el("li", "muted", "Not read yet. Press Read now."));
+  else if (!m.faults.length) { const li = el("li", "ok"); li.append(el("span", null, "None stored"), el("span", "muted", `read ${ago(m.fault_read)}`)); fl.append(li); }
+  else m.faults.forEach((x) => { const li = el("li", "code"); li.append(el("span", null, `${x.code}${CODES[x.code] ? " · " + CODES[x.code] : ""}`), el("span", "muted", x.status || "")); fl.append(li); });
 
+  const acts = (S.detail && m && S.detail.actions) || [];
+  const hist = acts.slice(0, 2).map((a) => {
+    if (a.kind === "clear_dtc") { const codes = String(a.before || "").match(/\b\d{5}\b/g); return `You cleared ${codes ? codes.join(", ") : "the codes"} ${ago(a.ts)}`; }
+    if (a.kind === "coding_write") return `You re-sent the coding ${ago(a.ts)} (${a.result || "?"})`;
+    return `${a.kind} ${ago(a.ts)}`;
+  });
+  $("mp-hist").textContent = hist.length ? hist.join(" · ") + ". If codes come back, the problem is still there." : "";
+  $("mp-hist").hidden = !hist.length;
+
+  $("refresh-sub").textContent = m && m.id === "29" ? "Reads fault codes, the learned sensors and the last pressure heard." : "Reads identity and fault codes.";
+
+  /* repair actions */
+  const is29 = m && m.id === "29";
+  $("steps").hidden = !is29;
+  $("w-recode").hidden = !(m && m.coding);
+  $("w-coding").textContent = m && m.coding ? m.coding : "";
+  $("w-recode-effect").textContent = is29
+    ? "Makes the module forget its learned sensors so it learns the fitted wheels while you drive (took 13 minutes on 13 Dec). The tyre warning stays on until then."
+    : "Writes the module's own coding back unchanged. What that resets depends on the module; only do it if you know why.";
+  const none = m && m.fault_read && !m.faults.length;
+  $("w-faults").textContent = m ? (m.fault_read ? (none ? "nothing to clear" : `${m.faults.length} stored`) : "read first") : "";
+  $("f-clear").hidden = !m || !m.fault_read || none;
+  $("c-recode-word").textContent = m && m.coding ? `RECODE ${m.coding}` : "";
+  $("c-clear-word").textContent = m ? `CLEAR ${m.id}` : "";
+
+  /* technical details */
+  const f = $("mp-fields"); f.replaceChildren();
+  if (m) [["Part", m.part], ["Software", m.sw], ["Coding", m.coding], ["Address", `${m.id} · CAN 0x${m.tx ? m.tx.toString(16).toUpperCase() : "?"}`]].forEach(([k, v]) => { const d = el("div"); d.append(el("dt", null, k), el("dd", null, v || "—")); f.append(d); });
   const gl = $("mp-groups"); gl.replaceChildren();
   const groups = (S.detail && m && S.detail.groups) || [];
   const shown = groups.filter((g) => !String(g.text).startsWith("error"));
+  const failed = groups.filter((g) => String(g.text).startsWith("error")).map((g) => g.group);
   const newest = shown.reduce((a, g) => (g.ts > a ? g.ts : a), "");
-  $("mp-groups-ts").textContent = newest ? `· ${ago(newest)}` : "";
-  if (!shown.length) gl.append(el("li", "muted", m ? "No measuring groups read yet." : "—"));
-  shown.forEach((g) => { const li = el("li"); li.append(el("b", null, String(g.group).padStart(3, "0")), el("span", null, g.text)); gl.append(li); });
-  if (m && !$("grp-in").dataset.touched) $("grp-in").value = m.id === "29" ? "3 6 9 12 16" : "1";
-
-  $("w-coding").textContent = m && m.coding ? m.coding : "coding unknown · read identity first";
-  $("w-coding").classList.toggle("note", !(m && m.coding));
-  $("w-faults").textContent = m ? (m.fault_read ? `${m.faults.length} stored` : "not read yet") : "—";
-  $("c-recode-word").textContent = m && m.coding ? `RECODE ${m.coding}` : "";
-  $("c-clear-word").textContent = m ? `CLEAR ${m.id}` : "";
-  $("lane").setAttribute("aria-disabled", String(!m));
+  $("mp-groups-ts").textContent = newest ? `· newest ${ago(newest)}` : "";
+  if (!shown.length) gl.append(el("li", "muted", m ? "None read yet." : "—"));
+  shown.forEach((g) => { const li = el("li"); li.append(el("b", null, String(g.group).padStart(3, "0")), el("span", null, String(g.text).replace(/\s+%$/, ""))); gl.append(li); });
+  if (failed.length) gl.append(el("li", "muted", `Not supported by this module: ${failed.join(", ")}`));
+  if (m && !$("grp-in").dataset.touched) $("grp-in").value = "1";
   renderPass();
 }
 
@@ -211,6 +288,7 @@ function updateConfirms() {
   const m = S.modules.find((x) => x.id === S.selected), run = canRun();
   const rw = m && m.coding ? `RECODE ${m.coding}` : null;
   document.querySelector('[data-act="recode-dry"]').disabled = !run || !rw;
+  $("c-recode").disabled = !run; $("c-clear").disabled = !run;
   $("f-recode").querySelector("button").disabled = !run || !rw || $("c-recode").value.trim() !== rw;
   $("f-clear").querySelector("button").disabled = !run || !m || $("c-clear").value.trim() !== `CLEAR ${m.id}`;
 }
@@ -235,7 +313,7 @@ function renderJob() {
   if (atBottom) log.scrollTop = log.scrollHeight;
   if (S.lastJobId === j.id && S.lastJobState === "running" && j.state !== "running") {
     toast(j.state === "ok" ? `${j.label}: done` : `${j.label}: failed, see adapter output`, j.state !== "ok");
-    if (j.action === "recode-dry" && j.state === "ok") { $("f-recode").hidden = false; $("c-recode").focus(); }
+    if (j.action === "recode-dry" && j.state === "ok") { $("lane").open = true; $("f-recode").hidden = false; $("c-recode").focus(); }
     if (j.action === "recode" || j.action === "clear") { $("c-recode").value = ""; $("c-clear").value = ""; $("f-recode").hidden = true; }
     refreshData();
   }
@@ -245,9 +323,8 @@ function renderJob() {
 function bind() {
   $("btn-check").addEventListener("click", () => run("check", {}, "check adapter and gateway"));
   $("btn-scan").addEventListener("click", () => run("scan", {}, "scan all modules"));
-  document.querySelectorAll(".mp-actions [data-act]").forEach((b) => b.addEventListener("click", () => {
-    const a = b.dataset.act; run(a, { id: S.selected }, `${a === "dtc" ? "read fault codes" : "read identity"} ${S.selected}`);
-  }));
+  document.querySelector('[data-act="refresh"]').addEventListener("click", () => run("refresh", { id: S.selected }, `read module ${S.selected}`));
+  $("btn-back").addEventListener("click", () => { const r = document.querySelector(`.row[data-id="${S.selected}"]`) || $("rows"); r.scrollIntoView({ block: "center" }); if (r.focus) r.focus({ preventScroll: true }); });
   document.querySelector('[data-act="recode-dry"]').addEventListener("click", () => {
     const m = S.modules.find((x) => x.id === S.selected); if (!m || !m.coding) return;
     run("recode-dry", { id: m.id, expect: m.coding }, `dry run recode ${m.id}`);
@@ -307,7 +384,7 @@ async function poll() {
 async function start() {
   bind(); tick(); setInterval(tick, 1000);
   await poll(); await refreshData();
-  const saved = store(SEL_KEY);
+  const saved = new URLSearchParams(location.search).get("m") || store(SEL_KEY);
   const first = S.modules.find((m) => m.id === saved) || S.modules[0];
   if (first) select(first.id);
   setInterval(() => poll(), (S.job && S.job.state === "running") ? 1000 : 2000);

@@ -64,52 +64,72 @@
   </section>
 
   <aside class="side" aria-label="Selected module">
-    <div class="mpass" id="mpass">
+    <div class="mpass" id="mpass" tabindex="-1">
+      <button class="back" id="btn-back" type="button">&larr; All modules</button>
       <div class="mp-head">
         <span class="mp-id" id="mp-id">--</span>
         <div><h2 id="mp-name">Select a module</h2><span class="sub" id="mp-sub">Pick a row on the board.</span></div>
       </div>
-      <dl class="mp-fields" id="mp-fields"></dl>
-      <div class="mp-block">
-        <h3>Fault codes</h3>
+      <p class="mp-purpose" id="mp-purpose"></p>
+
+      <section class="tyres" id="tyres" aria-labelledby="tyres-h" hidden>
+        <h3 id="tyres-h">Wheel sensors</h3>
+        <p class="t-big" id="t-learned">—</p>
+        <ol class="t-list" id="t-list"></ol>
+        <div class="t-heard" id="t-heard"></div>
+        <p class="t-target" id="t-target"></p>
+      </section>
+
+      <section class="mp-block" aria-labelledby="faults-h">
+        <h3 id="faults-h">Fault codes</h3>
         <ul class="faults" id="mp-faults"><li class="muted">—</li></ul>
-      </div>
-      <div class="mp-block">
-        <h3>Measuring groups <span class="muted" id="mp-groups-ts"></span></h3>
-        <ul class="groups" id="mp-groups"><li class="muted">—</li></ul>
-      </div>
+        <p class="hist" id="mp-hist" hidden></p>
+      </section>
+
       <p class="why" hidden></p>
       <div class="mp-actions">
-        <button class="btn btn-ghost" data-act="ident" type="button">Read identity</button>
-        <button class="btn btn-ghost" data-act="dtc" type="button">Read fault codes</button>
-        <form class="grp-form" id="grp-form">
-          <label for="grp-in">Groups</label>
-          <input id="grp-in" inputmode="numeric" autocomplete="off" spellcheck="false" value="1">
-          <button class="btn btn-ghost" type="submit">Read</button>
-        </form>
+        <button class="btn btn-pri" data-act="refresh" type="button"><svg class="ico"><use href="#i-refresh"/></svg>Read now</button>
+        <span class="sub" id="refresh-sub">Reads identity and fault codes.</span>
       </div>
-      <section class="lane" id="lane" aria-labelledby="lane-h">
-        <h3 id="lane-h"><svg class="ico"><use href="#i-lock"/></svg>Writes to this module</h3>
-        <p class="why" hidden></p>
-        <p class="lane-note">Each needs ≥ 12.0 V, a typed confirmation, and is read back and logged.</p>
+
+      <details class="lane" id="lane">
+        <summary><svg class="ico"><use href="#i-lock"/></svg>Repair actions <span class="sum-note">write to the module</span></summary>
+        <ol class="steps" id="steps" hidden>
+          <li>Re-send coding (below)</li><li>Drive about 15 minutes</li><li>Read now: all 4 sensors learned?</li><li>Clear fault codes</li>
+        </ol>
+        <p class="lane-note">Each one checks the battery is at 12.0 V or more, asks you to type a confirmation, reads the result back and logs it.</p>
         <div class="w" id="w-recode">
-          <div class="w-row"><span class="w-name">Re-send own coding</span><span class="w-val" id="w-coding">—</span></div>
-          <button class="btn btn-warn" data-act="recode-dry" type="button">Dry run</button>
+          <div class="w-row"><span class="w-name">Re-send coding</span><span class="w-val" id="w-coding">—</span></div>
+          <p class="w-effect" id="w-recode-effect"></p>
+          <button class="btn btn-warn" data-act="recode-dry" type="button">Check first (dry run)</button>
           <form class="confirm" id="f-recode" hidden>
-            <label for="c-recode">Type <b id="c-recode-word"></b> to send</label>
+            <label for="c-recode">Dry run passed. Type <b id="c-recode-word"></b> to send</label>
             <input id="c-recode" autocomplete="off" spellcheck="false">
             <button class="btn btn-danger" type="submit" disabled>Send coding</button>
           </form>
         </div>
         <div class="w" id="w-clear">
           <div class="w-row"><span class="w-name">Clear fault codes</span><span class="w-val" id="w-faults">—</span></div>
+          <p class="w-effect" id="w-clear-effect">Erases the stored codes. If the fault is still there, they come back.</p>
           <form class="confirm" id="f-clear">
             <label for="c-clear">Type <b id="c-clear-word"></b> to clear</label>
             <input id="c-clear" autocomplete="off" spellcheck="false">
             <button class="btn btn-danger" type="submit" disabled>Clear codes</button>
           </form>
         </div>
-      </section>
+      </details>
+
+      <details class="more" id="more">
+        <summary>Technical details</summary>
+        <dl class="mp-fields" id="mp-fields"></dl>
+        <h4>Measuring groups <span class="muted" id="mp-groups-ts"></span></h4>
+        <ul class="groups" id="mp-groups" tabindex="0" aria-label="Raw measuring groups"><li class="muted">—</li></ul>
+        <form class="grp-form" id="grp-form">
+          <label for="grp-in">Read groups</label>
+          <input id="grp-in" inputmode="numeric" autocomplete="off" spellcheck="false" value="1">
+          <button class="btn btn-ghost" type="submit">Read</button>
+        </form>
+      </details>
     </div>
     <section class="console" aria-labelledby="console-h">
       <div class="console-head"><h2 id="console-h">Adapter output</h2><span id="job-state" class="job-state" role="status">idle</span></div>

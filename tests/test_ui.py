@@ -17,6 +17,12 @@ def test_build_commands_maps_reads():
     assert server.build_commands("blocks", "29", [3, 6, 999, 9]) == ([["vag-blocks", "29", "3", "6", "9"]], None)
 
 
+def test_refresh_reads_what_the_panel_shows():
+    assert server.build_commands("refresh", "29") == (
+        [["vag-dtc", "29"], ["vag-blocks", "29", "3", "6", "9", "12", "15", "16"]], None)
+    assert server.build_commands("refresh", "01") == ([["vag-info", "01"], ["vag-dtc", "01"]], None)
+
+
 def test_build_commands_writes_need_their_confirmation_word():
     assert server.build_commands("recode-dry", "29", expect="0422426") == (
         [["vag-recode-same", "29", "--expect", "0422426"]], None)

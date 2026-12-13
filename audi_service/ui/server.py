@@ -42,6 +42,10 @@ def build_commands(action: str, mid: str | None = None, groups: list[int] | None
     if mid is None or not HEX_ID.match(mid):
         raise ValueError("module id must be two hex digits")
     mid = mid.upper()
+    if action == "refresh":
+        if mid == "29":  # fault codes, the four stored sensor IDs, spare slot, sensor heard now
+            return [["vag-dtc", mid], ["vag-blocks", mid, "3", "6", "9", "12", "15", "16"]], None
+        return [["vag-info", mid], ["vag-dtc", mid]], None
     if action == "ident":
         return [["vag-info", mid]], None
     if action == "dtc":
