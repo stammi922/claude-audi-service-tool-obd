@@ -15,6 +15,7 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-0B0D10?logo=python&logoColor=FFD400">
   <img alt="macOS and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-0B0D10">
   <img alt="One dependency: pyserial" src="https://img.shields.io/badge/dependencies-pyserial-0B0D10">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0B0D10"></a>
 </p>
 
 <p align="center">
@@ -190,3 +191,7 @@ This is an independent hobby project. It is not affiliated with, endorsed by or 
 AUDI AG, the Volkswagen Group, Ross-Tech or OBDLink. Model names are used only to say which
 cars it was tested on. Working on a car's control modules carries risk; you use this tool at
 your own risk.
+
+## License
+
+[MIT](LICENSE).
